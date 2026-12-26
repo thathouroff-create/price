@@ -1,9 +1,29 @@
-# ROADMAP — Калькулятор цен и процентов
+# ROADMAP — Calc+ (Калькулятор цен и процентов)
 
-Текущая версия в проде: **v1.1** (PR #1, 29.08.2026) · Live: https://thathouroff-create.github.io/price/
-Команда и шлюзы: [`WEB_TEAMWORK.md` → Price Calculator pipeline](file:///D:/Antigravity/.agents/WEB_TEAMWORK.md) · Архитектура и карта уязвимостей: [`price-calc-architecture`](file:///D:/Antigravity/.agents/skills/price-calc-architecture/SKILL.md)
+Текущая версия: **v2.4.0** (обновлено 26.12.2026) · Live: https://thathouroff-create.github.io/price/
+Команда и шлюзы: [`WEB_TEAMWORK.md` → Price Calculator pipeline](file:///D:/Antigravity/.agents/WEB_TEAMWORK.md) · Архитектура: [`price-calc-architecture`](file:///D:/Antigravity/.agents/skills/price-calc-architecture/SKILL.md)
 
-Базовый аудит (`price_audit.ps1`, 08.11.2026): **Critical 3 · High 4 · Medium 11 · Low 5 → FAILED**.
+## Статус спринтов
+
+| Спринт | Версия | Статус | Ключевой результат |
+| :--- | :--- | :---: | :--- |
+| Спринт 0 | v1.1.1 | ✅ Завершён | Закрыты PRC-01/02/03/04/05/09, безопасный DOM-рендер, `VERSION` и `CHANGELOG.md` |
+| Спринт 1 | v1.2 / v2.0 | ✅ Завершён | Модульная архитектура, `parseNum`/`roundHalfUp`/`formatNum`, тесты, локальные иконки, CSP, WCAG |
+| Спринт 2 | v2.3.0 | 🟡 Частично | Выбран чистый PWA-подход (баннер установки `beforeinstallprompt`, компактное имя `Calc+`); нативный APK отложен по решению продукта |
+| Спринт 3 | v2.0.0 | ✅ Завершён | Единицы `г/кг/мл/л/шт` у каждого товара, предупреждение о несовместимости, акции, мультипаки, ничья, экономия в ₽ |
+| Спринт 4 | v2.0–v2.4.0 | ✅ Завершён | 12 операций (вкл. НДС 20%, наценка/маржа, сложный % со сроком в месяцах), формулы по шагам, история с дедупликацией, копирование, округление 0–4 знаков |
+| Спринт 5 | v2.3–v2.4.0 | ✅ Завершён | Темы Dark/Light/Indigo/Auto с живым `prefers-color-scheme` и `theme-color`, свайп, WCAG AA `--text-muted`, zero-`innerHTML`, CSP без inline-стилей |
+
+## Backlog (следующие улучшения)
+- Экспорт/импорт состояния в JSON с проверкой схемы.
+- Растровая maskable-иконка `icons/icon-maskable-512.png` для старых Android-лончеров.
+- Поделиться сравнением через Web Share API / валидируемый `#hash`.
+- Опциональная локализация (ru/en).
+- Запуск автотестов (`tests/*.test.html`) в GitHub Actions перед деплоем.
+
+---
+
+## Архив детального плана (v1.1 → v2.0)
 
 ```mermaid
 flowchart LR

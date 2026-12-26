@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8">
-  <title>CalcCore Unit & Property Test Suite</title>
+  <title>CalcCore Unit &amp; Property Test Suite (Phase 4D)</title>
 </head>
 <body>
   <h1>Running CalcCore Test Suite...</h1>
@@ -12,19 +12,47 @@
   <script src="../js/calc-core.js"></script>
   <script>
     (function() {
-      var tests = [];
       var passed = 0;
       var failed = 0;
       var failLog = [];
+      var notesLog = [];
 
       function assert(desc, condition, details) {
-        tests.push(desc);
         if (condition) {
           passed++;
         } else {
           failed++;
-          failLog.push('FAIL: ' + desc + (details ? ' (' + details + ')' : ''));
+          failLog.push('FAIL: ' + desc + (details ? ' [' + details + ']' : ''));
         }
+      }
+
+      function assertEq(desc, actual, expected) {
+        var ok = Object.is(actual, expected);
+        assert(desc, ok, 'expected=' + String(expected) + ', actual=' + String(actual));
+      }
+
+      function assertNear(desc, actual, expected, tol) {
+        var eps = typeof tol === 'number' ? tol : 1e-9;
+        var scale = Math.max(1, Math.abs(expected));
+        var ok = typeof actual === 'number' && isFinite(actual) && Math.abs(actual - expected) <= eps * scale;
+        assert(desc, ok, 'expected=' + String(expected) + ', actual=' + String(actual) + ', tol=' + (eps * scale));
+      }
+
+      function normSpaces(s) {
+        return String(s).replace(/[\s\u00A0\u202F]/g, '');
+      }
+
+      function note(msg) {
+        notesLog.push('NOTE: ' + msg);
+      }
+
+      // Deterministic LCG PRNG (Numerical Recipes constants, 32-bit unsigned)
+      function makeRng(seed) {
+        var state = seed >>> 0;
+        return function next() {
+          state = (Math.imul(1664525, state) + 1013904223) >>> 0;
+          return state / 4294967296;
+        };
       }
 
       var C = window.CalcCore;
@@ -33,144 +61,553 @@
         return;
       }
 
-      /* 1. parseNum */
-      assert('parseNum valid integer', C.parseNum('42') === 42);
-      assert('parseNum with comma', C.parseNum('12,5') === 12.5);
-      assert('parseNum with space grouping', C.parseNum('1 000,5') === 1000.5);
-      assert('parseNum with NBSP', C.parseNum('2\u00A0500,75') === 2500.75);
-      assert('parseNum invalid string returns NaN', isNaN(C.parseNum('12abc')));
-      assert('parseNum empty string returns NaN', isNaN(C.parseNum('')));
-      assert('parseNum single comma returns NaN', isNaN(C.parseNum(',')));
-      assert('parseNum number input', C.parseNum(89.9) === 89.9);
+      /* ====================================================================
+       * 1. SKILL.md §4 Reference Vectors
+       * ==================================================================== */
+      assertEq('ref op1: 15% of 200 = 30', C.calcPercent('1', '15', '200').res, 30);
+      assertEq('ref op2: 30 of 200 = 15%', C.calcPercent('2', '30', '200').res, 15);
+      assertEq('ref op3: 200 + 15% = 230', C.calcPercent('3', '200', '15').res, 230);
+      assertEq('ref op4: 200 - 15% = 170', C.calcPercent('4', '200', '15').res, 170);
+      assertNear('ref op5: 230 > 200 is 15%', C.calcPercent('5', '230', '200').res, 15, 1e-12);
+      assertNear('ref op6: 170 < 200 is 15%', C.calcPercent('6', '170', '200').res, 15, 1e-12);
+      assertEq('ref op7: 30 is 15% -> 200', C.calcPercent('7', '30', '15').res, 200);
+      assertEq('ref op8: 200 -> 150 is -25%', C.calcPercent('8', '200', '150').res, -25);
 
-      /* 2. roundHalfUp */
-      assert('roundHalfUp 1.005 -> 1.01', C.roundHalfUp(1.005, 2) === 1.01);
-      assert('roundHalfUp 2.675 -> 2.68', C.roundHalfUp(2.675, 2) === 2.68);
-      assert('roundHalfUp negative -1.005 -> -1.01', C.roundHalfUp(-1.005, 2) === -1.01);
-      assert('roundHalfUp 0 decimals', C.roundHalfUp(14.6, 0) === 15);
-      assert('roundHalfUp 4 decimals', C.roundHalfUp(1.23456, 4) === 1.2346);
+      var refUnitG = C.calcItemUnitPrice({ price: '89,9', qty: '450', unit: 'g', packCount: 1, promoType: 'none' });
+      assertEq('ref unit price: 89.9 / 450g = 199.78', C.roundHalfUp(refUnitG.unitPrice, 2), 199.78);
+      assertEq('ref unit price displayUnit is ₽/кг', refUnitG.displayUnit, '₽/кг');
+      assertEq('ref round: 1.005 d=2 -> 1.01', C.roundHalfUp(1.005, 2), 1.01);
 
-      /* 3. formatNum */
-      assert('formatNum valid number', C.formatNum(1000.5, 2).replace(/\s/g, '').replace(',', '.') === '1000.5');
-      assert('formatNum NaN returns dash', C.formatNum(NaN) === '—');
+      /* ====================================================================
+       * 2. Zero Divisors
+       * ==================================================================== */
+      assert('div0 op2 (v2=0) returns error', !!C.calcPercent('2', '30', '0').error);
+      assert('div0 op5 (v2=0) returns error', !!C.calcPercent('5', '230', '0').error);
+      assert('div0 op6 (v2=0) returns error', !!C.calcPercent('6', '170', '0').error);
+      assert('div0 op7 (v2=0) returns error', !!C.calcPercent('7', '30', '0').error);
+      assert('div0 op8 (v1=0) returns error', !!C.calcPercent('8', '0', '150').error);
+      assert('div0 op12 (oldPrice=0) returns error', !!C.calcPercent('12', '0', '50').error);
+      var zeroQtyItem = C.calcItemUnitPrice({ price: '100', qty: '0', unit: 'kg' });
+      assert('div0 calcItemUnitPrice qty=0 invalid', zeroQtyItem.valid === false);
+      assert('div0 calcItemUnitPrice qty="0,0" invalid', C.calcItemUnitPrice({ price: '100', qty: '0,0', unit: 'g' }).valid === false);
+      // Compare with SKILL.md §4.2 (price >= 0) — record discrepancy as note and verify actual behavior
+      var zeroPriceItem = C.calcItemUnitPrice({ price: '0', qty: '1', unit: 'kg' });
+      if (!zeroPriceItem.valid) {
+        note('SPEC DIFF SKILL.md §4.2: calcItemUnitPrice rejects price=0 (valid=false), whereas SKILL.md §4.2 says "price >= 0, qty > 0".');
+      }
+      assert('div0 calcItemUnitPrice price=0 handled without NaN/Infinity', isFinite(zeroPriceItem.unitPrice));
 
-      /* 4. Unit pricing & conversions */
-      var itemG = { price: '89,9', qty: '450', unit: 'g', packCount: 1, promoType: 'none' };
-      var resG = C.calcItemUnitPrice(itemG);
-      assert('unitPrice for 450g at 89.9', C.roundHalfUp(resG.unitPrice, 2) === 199.78);
-      assert('displayUnit is ₽/кг', resG.displayUnit === '₽/кг');
+      /* ====================================================================
+       * 3. Negatives
+       * ==================================================================== */
+      // Op 5 with negative base (uses |v2|)
+      var op5Neg = C.calcPercent('5', '-50', '-100', 2);
+      assertNear('neg op5 (-50 vs -100) = +50% via |v2|', op5Neg.res, 50, 1e-12);
+      assertEq('neg op5 (-50 vs -100) display', op5Neg.display, '+50%');
+      var op5NegDown = C.calcPercent('5', '-150', '-100', 2);
+      assertNear('neg op5 (-150 vs -100) = -50% via |v2|', op5NegDown.res, -50, 1e-12);
 
-      var itemL = { price: '120', qty: '1.5', unit: 'l', packCount: 1, promoType: 'none' };
-      var resL = C.calcItemUnitPrice(itemL);
-      assert('unitPrice for 1.5L at 120', C.roundHalfUp(resL.unitPrice, 2) === 80);
+      // Op 6 with negative base (uses |v2|)
+      var op6Neg = C.calcPercent('6', '-150', '-100', 2);
+      assertNear('neg op6 (-150 vs -100) = +50% via |v2|', op6Neg.res, 50, 1e-12);
+      var op6NegUp = C.calcPercent('6', '-50', '-100', 2);
+      assertNear('neg op6 (-50 vs -100) = -50% via |v2|', op6NegUp.res, -50, 1e-12);
 
-      /* 5. Promos & Multipacks */
-      var itemPromoDisc = { price: '100', qty: '1', unit: 'kg', packCount: 1, promoType: 'percent', promoVal: '20' };
-      var resPromoDisc = C.calcItemUnitPrice(itemPromoDisc);
-      assert('promo 20% discount on 100', resPromoDisc.unitPrice === 80);
+      // Op 8 negative -> negative & negative -> positive & positive -> negative
+      var op8NegNeg = C.calcPercent('8', '-200', '-150', 2);
+      assertNear('neg op8 (-200 -> -150) = +25%', op8NegNeg.res, 25, 1e-12);
+      assertEq('neg op8 (-200 -> -150) display', op8NegNeg.display, '+25%');
+      var op8NegNegDown = C.calcPercent('8', '-100', '-150', 2);
+      assertNear('neg op8 (-100 -> -150) = -50%', op8NegNegDown.res, -50, 1e-12);
+      var op8NegPos = C.calcPercent('8', '-100', '100', 2);
+      assertNear('neg op8 (-100 -> +100) = +200%', op8NegPos.res, 200, 1e-12);
+      assertEq('neg op8 (-100 -> +100) display', op8NegPos.display, '+200%');
+      var op8PosNeg = C.calcPercent('8', '100', '-100', 2);
+      assertNear('neg op8 (+100 -> -100) = -200%', op8PosNeg.res, -200, 1e-12);
 
-      var itemCard = { price: '100', qty: '1', unit: 'kg', packCount: 1, promoType: 'card', promoVal: '79' };
-      var resCard = C.calcItemUnitPrice(itemCard);
-      assert('promo card price 79', resCard.unitPrice === 79);
+      // Op 9 negative sum error
+      assert('neg op9 sum=-50 extract error', !!C.calcPercent('9', '-50', '1', 2).error);
+      assert('neg op9 sum=-0.01 add error', !!C.calcPercent('9', '-0.01', '2', 2).error);
 
-      var item2For1 = { price: '100', qty: '1', unit: 'kg', packCount: 1, promoType: 'two_for_one' };
-      var res2For1 = C.calcItemUnitPrice(item2For1);
-      assert('promo 2 for 1 is 50%', res2For1.unitPrice === 50);
+      // Op 10 negative cost & markup <= -100
+      assert('neg op10 cost=-10 error', !!C.calcPercent('10', '-10', '20', 2).error);
+      assert('neg op10 markup=-100 error', !!C.calcPercent('10', '100', '-100', 2).error);
+      assert('neg op10 markup=-150 error', !!C.calcPercent('10', '100', '-150', 2).error);
+      var op10ValidNegMarkup = C.calcPercent('10', '100', '-50', 2);
+      assert('neg op10 markup=-50 valid', !op10ValidNegMarkup.error && op10ValidNegMarkup.res === 50);
 
-      var itemMultipack = { price: '300', qty: '0.5', unit: 'l', packCount: 6, promoType: 'none' };
-      var resMultipack = C.calcItemUnitPrice(itemMultipack);
-      assert('multipack 6 x 0.5L = 3L at 300 -> 100/L', resMultipack.unitPrice === 100);
+      // Op 11 negative principal & rate <= -1200
+      assert('neg op11 principal=-1000 error', !!C.calcPercent('11', '-1000', '12', 2, 12).error);
+      assert('neg op11 rate=-1200 error', !!C.calcPercent('11', '1000', '-1200', 2, 12).error);
+      assert('neg op11 rate=-1500 error', !!C.calcPercent('11', '1000', '-1500', 2, 12).error);
+      var op11ValidNegRate = C.calcPercent('11', '1000', '-12', 2, 12);
+      assert('neg op11 rate=-12 valid (< principal)', !op11ValidNegRate.error && op11ValidNegRate.res < 1000 && op11ValidNegRate.res > 0);
+      assert('neg op11 months>600 error', !!C.calcPercent('11', '1000', '10', 2, 601).error);
 
-      /* 6. Product comparison & ties */
-      var p1 = { price: '100', qty: '1', unit: 'kg', packCount: 1, promoType: 'none' };
-      var p2 = { price: '150', qty: '1', unit: 'kg', packCount: 1, promoType: 'none' };
-      var comp1 = C.compareProducts([p1, p2]);
-      assert('compare detects p1 as best', comp1.bestDealIdxs.length === 1 && comp1.bestDealIdxs[0] === 0);
-      assert('compare p2 diff percent is +50%', comp1.items[1].diffPercent === 50);
+      // Op 12 negative newPrice, negative oldPrice, price increase (diff < 0)
+      assert('neg op12 newPrice=-5 error', !!C.calcPercent('12', '100', '-5', 2).error);
+      assert('neg op12 oldPrice=-100 error', !!C.calcPercent('12', '-100', '50', 2).error);
+      var op12Inc = C.calcPercent('12', '100', '125', 2);
+      assert('neg op12 price increase diff=-25', !op12Inc.error && op12Inc.res === -25);
+      assertEq('neg op12 price increase display', op12Inc.display, 'Наценка 25%');
+      assert('neg op12 price increase formula has Переплата', op12Inc.formula.indexOf('Переплата') !== -1);
+
+      // Negative price/qty in unit pricing
+      assert('neg unit price=-10 invalid', C.calcItemUnitPrice({ price: '-10', qty: '1', unit: 'kg' }).valid === false);
+      assert('neg unit qty=-1 invalid', C.calcItemUnitPrice({ price: '10', qty: '-1', unit: 'kg' }).valid === false);
+
+      /* ====================================================================
+       * 4. Extreme Values, -0, and Overflow Protection
+       * ==================================================================== */
+      assertEq('extreme roundHalfUp(1e-9, 2) = 0', C.roundHalfUp(1e-9, 2), 0);
+      assertEq('extreme roundHalfUp(1e-9, 9) = 1e-9', C.roundHalfUp(1e-9, 9), 1e-9);
+      assertEq('extreme roundHalfUp(1e12, 2) = 1e12', C.roundHalfUp(1e12, 2), 1e12);
+      assertEq('extreme roundHalfUp(1e21, 2) = 1e21', C.roundHalfUp(1e21, 2), 1e21);
+      assertEq('extreme roundHalfUp(-1e21, 2) = -1e21', C.roundHalfUp(-1e21, 2), -1e21);
+      assertEq('extreme roundHalfUp(-0.001, 2) is +0 (not -0)', Object.is(C.roundHalfUp(-0.001, 2), 0), true);
+      assertEq('extreme roundHalfUp(-0, 2) is +0 (not -0)', Object.is(C.roundHalfUp(-0, 2), 0), true);
+      assert('extreme roundHalfUp(NaN, 2) is NaN', isNaN(C.roundHalfUp(NaN, 2)));
+      assert('extreme roundHalfUp(Infinity, 2) is NaN', isNaN(C.roundHalfUp(Infinity, 2)));
+      assert('extreme roundHalfUp(-Infinity, 2) is NaN', isNaN(C.roundHalfUp(-Infinity, 2)));
+      assertEq('extreme formatNum(1e21, 2) no exponent', C.formatNum(1e21, 2).indexOf('e') === -1 && C.formatNum(1e21, 2).indexOf('E') === -1, true);
+      assertEq('extreme formatNum(1e-9, 2) = "0"', C.formatNum(1e-9, 2), '0');
+      assertEq('extreme formatNum(1e12, 2) no exponent', C.formatNum(1e12, 2).indexOf('e') === -1, true);
+      assertEq('extreme formatNum(Infinity) = "—"', C.formatNum(Infinity), '—');
+      assertEq('extreme formatNum(-Infinity) = "—"', C.formatNum(-Infinity), '—');
+
+      // Verify parseNum("-0") normalization & op1("-0")
+      var negZeroParsed = C.parseNum('-0');
+      assertEq('extreme parseNum("-0") is +0 (not -0)', Object.is(negZeroParsed, 0), true);
+      var op1NegZero = C.calcPercent('1', '15', '-0', 2);
+      assertEq('extreme op1("-0") res is +0', Object.is(op1NegZero.res, 0), true);
+      assertEq('extreme op1("-0") rounded is +0', Object.is(op1NegZero.rounded, 0), true);
+      if (Object.is(C.parseNum(-0), -0)) {
+        note('MINOR: parseNum(-0) (numeric input) returns -0 while parseNum("-0") returns +0.');
+      }
+
+      // Overflow protection in calcPercent
+      assert('overflow op1 (1e200, 1e200) error', !!C.calcPercent('1', '1e200', '1e200').error);
+      assert('overflow op2 (1e308, 1e-9) error', !!C.calcPercent('2', '1e308', '1e-9').error);
+      assert('overflow op5 (1e308, -1e308) error', !!C.calcPercent('5', '1e308', '-1e308').error);
+      assert('overflow op7 (1e308, 1e-9) error', !!C.calcPercent('7', '1e308', '1e-9').error);
+      assert('overflow op11 (1e308, 1200, 600) error', !!C.calcPercent('11', '1e308', '1200', 2, 600).error);
+      assert('overflow op11 (1000, 1e5, 600) error', !!C.calcPercent('11', '1000', '100000', 2, 600).error);
+
+      // Extreme unit prices
+      var tinyItem = C.calcItemUnitPrice({ price: 1e-9, qty: 1, unit: 'kg' });
+      assert('extreme unit tiny price valid & finite', tinyItem.valid && isFinite(tinyItem.unitPrice));
+      var hugeItem = C.calcItemUnitPrice({ price: 1e12, qty: 1, unit: 'g' });
+      assert('extreme unit huge price valid (1e15 ₽/кг)', hugeItem.valid && hugeItem.unitPrice === 1e15);
+      // Overflow in calcItemUnitPrice (check!)
+      var overflowItem = C.calcItemUnitPrice({ price: 1e308, qty: 1e-9, unit: 'g' });
+      assert('overflow calcItemUnitPrice produces finite or invalid (not valid+Infinity)', !overflowItem.valid || isFinite(overflowItem.unitPrice),
+        'valid=' + overflowItem.valid + ', unitPrice=' + overflowItem.unitPrice);
+
+      // Unknown operation ID & prototype keys
+      assert('unknown opId returns error', !!C.calcPercent('99', '10', '20').error);
+      assert('prototype opId "toString" returns error', !!C.calcPercent('toString', '10', '20').error);
+      assert('prototype opId "constructor" returns error', !!C.calcPercent('constructor', '10', '20').error);
+      var protoUnit = C.calcItemUnitPrice({ price: '100', qty: '1', unit: 'toString' });
+      assertEq('prototype unit "toString" falls back to unit', protoUnit.valid && protoUnit.baseUnit === 'unit', true);
+
+      // formatNum decimals clamping [0, 20]
+      assertEq('formatNum clamps d=25 without throwing', typeof C.formatNum(1.23, 25), 'string');
+      assertEq('formatNum clamps d=-1 to 0', C.formatNum(1.6, -1), '2');
+      assertEq('formatNum clamps d=101 without throwing', typeof C.formatNum(1.23, 101), 'string');
+
+      // Fixes verified: op5 '+' in formula, op6 negative step, op9 invalid mode, op11 explicit months <= 0 / NaN
+      assert('fix op5 positive formula includes "+"', C.calcPercent('5', '230', '200', 2).formula.indexOf('+15%') !== -1);
+      assert('fix op6 negative step says Увеличение', C.calcPercent('6', '250', '200', 2).step.indexOf('Увеличение') !== -1);
+      assert('fix op9 invalid mode=3 returns error', !!C.calcPercent('9', '100', '3', 2).error);
+      assert('fix op9 invalid mode=0 returns error', !!C.calcPercent('9', '100', '0', 2).error);
+      assert('fix op11 explicit months=0 returns error', !!C.calcPercent('11', '1000', '12', 2, 0).error);
+      assert('fix op11 explicit months=-6 returns error', !!C.calcPercent('11', '1000', '12', 2, -6).error);
+      assert('fix op11 explicit months=NaN returns error', !!C.calcPercent('11', '1000', '12', 2, NaN).error);
+
+      /* ====================================================================
+       * 5. Malformed Strings & Non-Numeric Values
+       * ==================================================================== */
+      assertEq('parseNum "1 000,5" -> 1000.5', C.parseNum('1 000,5'), 1000.5);
+      assertEq('parseNum "2\\u00A0500,75" -> 2500.75', C.parseNum('2\u00A0500,75'), 2500.75);
+      assertEq('parseNum "  1\\u202F234,56  " -> 1234.56', C.parseNum('  1\u202F234,56  '), 1234.56);
+      assertEq('parseNum "42" -> 42', C.parseNum('42'), 42);
+      assertEq('parseNum "12,5" -> 12.5', C.parseNum('12,5'), 12.5);
+      assertEq('parseNum "-12,5" -> -12.5', C.parseNum('-12,5'), -12.5);
+      assertEq('parseNum number 89.9 -> 89.9', C.parseNum(89.9), 89.9);
+      // Note scientific notation diff vs SKILL.md §4.1
+      var sciStr = C.parseNum('1e-9');
+      if (!isNaN(sciStr)) {
+        note('SPEC DIFF SKILL.md §4.1: parseNum("1e-9") returns ' + sciStr + ' (regex allows [eE][+-]?\\d+, wider than ^-?\\d+(\\.\\d+)?$).');
+      }
+
+      var badInputs = [
+        ['12abc', '"12abc"'],
+        ['', '""'],
+        ['-', '"-"'],
+        [',', '","'],
+        ['   ', '"   "'],
+        ['1.2.3', '"1.2.3"'],
+        ['1,2,3', '"1,2,3"'],
+        ['1,2.3', '"1,2.3"'],
+        ['.5', '".5"'],
+        ['5.', '"5."'],
+        ['+5', '"+5"'],
+        ['--5', '"--5"'],
+        [null, 'null'],
+        [undefined, 'undefined'],
+        [NaN, 'NaN'],
+        [Infinity, 'Infinity'],
+        [-Infinity, '-Infinity'],
+        ['Infinity', '"Infinity"'],
+        ['NaN', '"NaN"'],
+        ['12 34px', '"12 34px"'],
+        ['100%', '"100%"']
+      ];
+      badInputs.forEach(function(pair) {
+        var r = C.parseNum(pair[0]);
+        assert('parseNum rejects ' + pair[1], isNaN(r), 'got=' + String(r));
+      });
+      assert('calcPercent rejects malformed string', !!C.calcPercent('1', '12abc', '200').error);
+      assert('calcPercent rejects empty string', !!C.calcPercent('1', '', '200').error);
+      assert('calcPercent rejects null', !!C.calcPercent('1', null, '200').error);
+
+      /* ====================================================================
+       * 6. Rounding Edge Cases (Symmetric Half-Away-From-Zero)
+       * ==================================================================== */
+      assertEq('round 1.005 (d=2) -> 1.01', C.roundHalfUp(1.005, 2), 1.01);
+      assertEq('round 2.675 (d=2) -> 2.68', C.roundHalfUp(2.675, 2), 2.68);
+      assertEq('round -1.005 (d=2) -> -1.01', C.roundHalfUp(-1.005, 2), -1.01);
+      assertEq('round -2.675 (d=2) -> -2.68', C.roundHalfUp(-2.675, 2), -2.68);
+      assertEq('round 35.855 (d=2) -> 35.86', C.roundHalfUp(35.855, 2), 35.86);
+      assertEq('round -35.855 (d=2) -> -35.86', C.roundHalfUp(-35.855, 2), -35.86);
+      assertEq('round 0.145 (d=2) -> 0.15', C.roundHalfUp(0.145, 2), 0.15);
+      assertEq('round 1.255 (d=2) -> 1.26', C.roundHalfUp(1.255, 2), 1.26);
+      assertEq('round 19.995 (d=2) -> 20', C.roundHalfUp(19.995, 2), 20);
+      assertEq('round 50.005 (d=2) -> 50.01', C.roundHalfUp(50.005, 2), 50.01);
+      assertEq('round 100.005 (d=2) -> 100.01', C.roundHalfUp(100.005, 2), 100.01);
+      assertEq('round 0.005 (d=2) -> 0.01', C.roundHalfUp(0.005, 2), 0.01);
+      assertEq('round 0.5 (d=0) -> 1', C.roundHalfUp(0.5, 0), 1);
+      assertEq('round -0.5 (d=0) -> -1', C.roundHalfUp(-0.5, 0), -1);
+      assertEq('round 2.5 (d=0) -> 3 (not banker 2)', C.roundHalfUp(2.5, 0), 3);
+      assertEq('round 3.5 (d=0) -> 4', C.roundHalfUp(3.5, 0), 4);
+      // d = 0..4 progression on 1.23455
+      assertEq('round 1.23455 d=0 -> 1', C.roundHalfUp(1.23455, 0), 1);
+      assertEq('round 1.23455 d=1 -> 1.2', C.roundHalfUp(1.23455, 1), 1.2);
+      assertEq('round 1.23455 d=2 -> 1.23', C.roundHalfUp(1.23455, 2), 1.23);
+      assertEq('round 1.23455 d=3 -> 1.235', C.roundHalfUp(1.23455, 3), 1.235);
+      assertEq('round 1.23455 d=4 -> 1.2346', C.roundHalfUp(1.23455, 4), 1.2346);
+      assertEq('round 14.6 d=0 -> 15', C.roundHalfUp(14.6, 0), 15);
+      assertEq('round 1.23456 d=4 -> 1.2346', C.roundHalfUp(1.23456, 4), 1.2346);
+      assertEq('round 0.1 + 0.2 d=2 -> 0.3', C.roundHalfUp(0.1 + 0.2, 2), 0.3);
+      assertEq('round 0.1 + 0.2 d=16 -> 0.3', C.roundHalfUp(0.1 + 0.2, 16), 0.3);
+      // Decimal carry & sigDigits === 0 boundary edge cases
+      assertEq('round 9.999 d=2 -> 10', C.roundHalfUp(9.999, 2), 10);
+      assertEq('round -9.999 d=2 -> -10', C.roundHalfUp(-9.999, 2), -10);
+      assertEq('round 99.95 d=1 -> 100', C.roundHalfUp(99.95, 1), 100);
+      assertEq('round 9.5 d=0 -> 10', C.roundHalfUp(9.5, 0), 10);
+      assertEq('round -9.5 d=0 -> -10', C.roundHalfUp(-9.5, 0), -10);
+      assertEq('round 0.004 d=2 -> +0', Object.is(C.roundHalfUp(0.004, 2), 0), true);
+      assertEq('round -0.004 d=2 -> +0', Object.is(C.roundHalfUp(-0.004, 2), 0), true);
+      assertEq('round 0.005 d=2 -> 0.01', C.roundHalfUp(0.005, 2), 0.01);
+      assertEq('round -0.005 d=2 -> -0.01', C.roundHalfUp(-0.005, 2), -0.01);
+      assertEq('round 5e-21 d=20 -> 1e-20', C.roundHalfUp(5e-21, 20), 1e-20);
+      assertEq('round -5e-21 d=20 -> -1e-20', C.roundHalfUp(-5e-21, 20), -1e-20);
+      assertEq('round 1e-21 d=20 -> +0', Object.is(C.roundHalfUp(1e-21, 20), 0), true);
+      assertEq('round 0.49999999999999994 d=0 -> 0', C.roundHalfUp(0.49999999999999994, 0), 0);
+      assertEq('round 1.995 d=2 -> 2', C.roundHalfUp(1.995, 2), 2);
+      assertEq('round 1.0000000000000004 d=15 -> 1', C.roundHalfUp(1.0000000000000004, 15), 1);
+      assertEq('round 1.0000000000000004 d=16 -> 1.0000000000000004', C.roundHalfUp(1.0000000000000004, 16), 1.0000000000000004);
+      assertEq('round 0.9999999999999999 d=2 -> 1', C.roundHalfUp(0.9999999999999999, 2), 1);
+      assertEq('formatNum 1.005 d=2 -> "1,01"', C.formatNum(1.005, 2), '1,01');
+      assertEq('formatNum 1000.5 d=2 -> "1000,5"', normSpaces(C.formatNum(1000.5, 2)), '1000,5');
+
+      /* ====================================================================
+       * 7. calcPercent Rounding Decimals (0..4) Reflected in Display
+       * ==================================================================== */
+      // Op 2: 1/3 * 100 = 33.3333...
+      assertEq('dec op2 d=0', C.calcPercent('2', '1', '3', 0).display, '33%');
+      assertEq('dec op2 d=1', C.calcPercent('2', '1', '3', 1).display, '33,3%');
+      assertEq('dec op2 d=2', C.calcPercent('2', '1', '3', 2).display, '33,33%');
+      assertEq('dec op2 d=3', C.calcPercent('2', '1', '3', 3).display, '33,333%');
+      assertEq('dec op2 d=4', C.calcPercent('2', '1', '3', 4).display, '33,3333%');
+
+      // Op 9 extract: 100 - 100/1.2 = 16.6666...
+      assertEq('dec op9 extract d=0', C.calcPercent('9', '100', '1', 0).display, '17 ₽');
+      assertEq('dec op9 extract d=1', C.calcPercent('9', '100', '1', 1).display, '16,7 ₽');
+      assertEq('dec op9 extract d=2', C.calcPercent('9', '100', '1', 2).display, '16,67 ₽');
+      assertEq('dec op9 extract d=3', C.calcPercent('9', '100', '1', 3).display, '16,667 ₽');
+      assertEq('dec op9 extract d=4', C.calcPercent('9', '100', '1', 4).display, '16,6667 ₽');
+      // Op 9 add: 100.12345 * 1.2 = 120.14814
+      assertEq('dec op9 add d=0', C.calcPercent('9', '100.12345', '2', 0).display, '120 ₽');
+      assertEq('dec op9 add d=1', C.calcPercent('9', '100.12345', '2', 1).display, '120,1 ₽');
+      assertEq('dec op9 add d=2', C.calcPercent('9', '100.12345', '2', 2).display, '120,15 ₽');
+      assertEq('dec op9 add d=3', C.calcPercent('9', '100.12345', '2', 3).display, '120,148 ₽');
+      assertEq('dec op9 add d=4', C.calcPercent('9', '100.12345', '2', 4).display, '120,1481 ₽');
+
+      // Op 10: cost=100, markup=33.3333 -> price=133.3333
+      assertEq('dec op10 d=0', C.calcPercent('10', '100', '33.3333', 0).display, '133 ₽');
+      assertEq('dec op10 d=1', C.calcPercent('10', '100', '33.3333', 1).display, '133,3 ₽');
+      assertEq('dec op10 d=2', C.calcPercent('10', '100', '33.3333', 2).display, '133,33 ₽');
+      assertEq('dec op10 d=3', C.calcPercent('10', '100', '33.3333', 3).display, '133,333 ₽');
+      assertEq('dec op10 d=4', C.calcPercent('10', '100', '33.3333', 4).display, '133,3333 ₽');
+
+      // Op 11: 1000 at 12% for 12 months -> 1000 * (1.01)^12 = 1126.8250301319697
+      var op11Expected = 1000 * Math.pow(1.01, 12);
+      assertNear('op11 1000 @ 12% / 12m exact', C.calcPercent('11', '1000', '12', 4, 12).res, op11Expected, 1e-12);
+      assertEq('dec op11 d=0', normSpaces(C.calcPercent('11', '1000', '12', 0, 12).display), '1127₽');
+      assertEq('dec op11 d=1', normSpaces(C.calcPercent('11', '1000', '12', 1, 12).display), '1126,8₽');
+      assertEq('dec op11 d=2', normSpaces(C.calcPercent('11', '1000', '12', 2, 12).display), '1126,83₽');
+      assertEq('dec op11 d=3', normSpaces(C.calcPercent('11', '1000', '12', 3, 12).display), '1126,825₽');
+      assertEq('dec op11 d=4', normSpaces(C.calcPercent('11', '1000', '12', 4, 12).display), '1126,825₽');
+      // Also check d=4 when 4th decimal is non-zero: 1000 * (1 + 0.1/12)^12 = 1104.713067...
+      assertEq('dec op11 (10%) d=4', normSpaces(C.calcPercent('11', '1000', '10', 4, 12).display), '1104,7131₽');
+
+      // Op 12: old=300, new=200 -> 33.3333...%
+      assertEq('dec op12 d=0', C.calcPercent('12', '300', '200', 0).display, 'Скидка 33%');
+      assertEq('dec op12 d=1', C.calcPercent('12', '300', '200', 1).display, 'Скидка 33,3%');
+      assertEq('dec op12 d=2', C.calcPercent('12', '300', '200', 2).display, 'Скидка 33,33%');
+      assertEq('dec op12 d=3', C.calcPercent('12', '300', '200', 3).display, 'Скидка 33,333%');
+      assertEq('dec op12 d=4', C.calcPercent('12', '300', '200', 4).display, 'Скидка 33,3333%');
+
+      /* ====================================================================
+       * 8. Unit Pricing, Ties, Incompatible Units, 30 Products, 100% Promo, Float Noise
+       * ==================================================================== */
+      var unitCases = [
+        { u: 'g', p: '50', q: '250', exp: 200, disp: '₽/кг', type: 'weight' },
+        { u: 'kg', p: '200', q: '2', exp: 100, disp: '₽/кг', type: 'weight' },
+        { u: 'ml', p: '45', q: '500', exp: 90, disp: '₽/л', type: 'volume' },
+        { u: 'l', p: '120', q: '1.5', exp: 80, disp: '₽/л', type: 'volume' },
+        { u: 'unit', p: '90', q: '3', exp: 30, disp: '₽/шт', type: 'count' },
+        { u: 'pack', p: '150', q: '5', exp: 30, disp: '₽/шт', type: 'count' }
+      ];
+      unitCases.forEach(function(tc) {
+        var r = C.calcItemUnitPrice({ price: tc.p, qty: tc.q, unit: tc.u, packCount: 1 });
+        assert('unit ' + tc.u + ' valid', r.valid === true);
+        assertNear('unit ' + tc.u + ' value', r.unitPrice, tc.exp, 1e-12);
+        assertEq('unit ' + tc.u + ' displayUnit', r.displayUnit, tc.disp);
+        assertEq('unit ' + tc.u + ' type', r.unitType, tc.type);
+      });
+
+      // Multipack
+      var mp = C.calcItemUnitPrice({ price: '300', qty: '0.5', unit: 'l', packCount: 6 });
+      assertNear('multipack 6 x 0.5L @ 300 = 100/L', mp.unitPrice, 100, 1e-12);
+
+      // Incompatible units
+      var incGVsmL = C.compareProducts([
+        { price: '100', qty: '500', unit: 'g' },
+        { price: '100', qty: '500', unit: 'ml' }
+      ]);
+      assertEq('incompatible g vs ml detected', incGVsmL.hasIncompatibleUnits, true);
+      assertEq('incompatible g vs ml no winner', incGVsmL.bestDealIdxs.length, 0);
+
+      var incKgVsUnit = C.compareProducts([
+        { price: '100', qty: '1', unit: 'kg' },
+        { price: '100', qty: '1', unit: 'unit' }
+      ]);
+      assertEq('incompatible kg vs шт detected', incKgVsUnit.hasIncompatibleUnits, true);
+      assertEq('incompatible kg vs шт no winner', incKgVsUnit.bestDealIdxs.length, 0);
 
       // Exact tie
-      var pTie1 = { price: '100', qty: '1', unit: 'kg', packCount: 1, promoType: 'none' };
-      var pTie2 = { price: '200', qty: '2', unit: 'kg', packCount: 1, promoType: 'none' };
-      var compTie = C.compareProducts([pTie1, pTie2]);
-      assert('compare detects exact tie', compTie.isExactTie === true && compTie.bestDealIdxs.length === 2);
+      var tieExact = C.compareProducts([
+        { price: '100', qty: '1', unit: 'kg' },
+        { price: '200', qty: '2', unit: 'kg' },
+        { price: '50', qty: '500', unit: 'g' }
+      ]);
+      assertEq('tie exact across kg & g', tieExact.isExactTie, true);
+      assertEq('tie exact bestDealIdxs len=3', tieExact.bestDealIdxs.length, 3);
 
-      // Incompatible units (weight vs volume)
-      var pMix1 = { price: '100', qty: '1', unit: 'kg', packCount: 1, promoType: 'none' };
-      var pMix2 = { price: '100', qty: '1', unit: 'l', packCount: 1, promoType: 'none' };
-      var compMix = C.compareProducts([pMix1, pMix2]);
-      assert('compare detects incompatible units', compMix.hasIncompatibleUnits === true);
+      // Tie within 1e-9 relative tolerance & non-tie just outside
+      var tieNear = C.compareProducts([
+        { price: '100', qty: '1', unit: 'kg' },
+        { price: String(100 * (1 + 5e-10)), qty: '1', unit: 'kg' }
+      ]);
+      assertEq('tie within 1e-9 (5e-10)', tieNear.isExactTie, true);
+      var notTie = C.compareProducts([
+        { price: '100', qty: '1', unit: 'kg' },
+        { price: String(100 * (1 + 1e-7)), qty: '1', unit: 'kg' }
+      ]);
+      assertEq('non-tie outside 1e-9 (1e-7)', notTie.isExactTie, false);
+      assertEq('non-tie outside 1e-9 winner=0', notTie.bestDealIdxs.length === 1 && notTie.bestDealIdxs[0] === 0, true);
 
-      /* 7. Percent Operations (Op 1 to 12) */
-      // Op 1: 15% of 200 = 30
-      var op1 = C.calcPercent('1', '15', '200');
-      assert('op1 15% of 200 = 30', op1.res === 30);
+      // 0.1 + 0.2 float noise tie
+      var floatNoiseTie = C.compareProducts([
+        { price: 0.1 + 0.2, qty: 1, unit: 'unit' },
+        { price: 0.3, qty: 1, unit: 'unit' }
+      ]);
+      assertEq('float noise 0.1+0.2 ties with 0.3', floatNoiseTie.isExactTie, true);
 
-      // Op 2: 30 of 200 = 15%
-      var op2 = C.calcPercent('2', '30', '200');
-      assert('op2 30 of 200 = 15%', op2.res === 15);
-      var op2Zero = C.calcPercent('2', '30', '0');
-      assert('op2 division by 0 handled', !!op2Zero.error);
-
-      // Op 3: 200 + 15% = 230
-      var op3 = C.calcPercent('3', '200', '15');
-      assert('op3 200 + 15% = 230', op3.res === 230);
-
-      // Op 4: 200 - 15% = 170
-      var op4 = C.calcPercent('4', '200', '15');
-      assert('op4 200 - 15% = 170', op4.res === 170);
-
-      // Op 5: 230 is 15% greater than 200
-      var op5 = C.calcPercent('5', '230', '200');
-      assert('op5 230 > 200 is 15%', C.roundHalfUp(op5.res, 2) === 15);
-      assert('op5 div by 0 handled', !!C.calcPercent('5', '230', '0').error);
-
-      // Op 6: 170 is 15% less than 200
-      var op6 = C.calcPercent('6', '170', '200');
-      assert('op6 170 < 200 is 15%', C.roundHalfUp(op6.res, 2) === 15);
-
-      // Op 7: 30 is 15%, find 100% -> 200
-      var op7 = C.calcPercent('7', '30', '15');
-      assert('op7 30 is 15% -> 200', op7.res === 200);
-
-      // Op 8: change from 200 to 150 = -25%
-      var op8 = C.calcPercent('8', '200', '150');
-      assert('op8 200 -> 150 is -25%', op8.res === -25);
-      assert('op8 base 0 handled', !!C.calcPercent('8', '0', '150').error);
-
-      // Op 9: NDS 20%
-      var op9Extract = C.PERCENT_OPERATIONS['9'].calc(120, 1);
-      assert('op9 extract NDS from 120 is 20', C.roundHalfUp(op9Extract.res, 2) === 20);
-      var op9Add = C.PERCENT_OPERATIONS['9'].calc(100, 2);
-      assert('op9 add NDS to 100 is 120', C.roundHalfUp(op9Add.res, 2) === 120);
-
-      // Op 10: Markup and Margin (Cost 100, markup 25% -> price 125, margin 20%)
-      var op10 = C.PERCENT_OPERATIONS['10'].calc(100, 25);
-      assert('op10 cost 100 markup 25% -> 125', op10.res === 125);
-
-      // Op 11: Compound interest (1000 at 12% for 12 months)
-      var op11 = C.PERCENT_OPERATIONS['11'].calc(1000, 12, 12);
-      assert('op11 compound interest works', op11.res > 1120);
-
-      // Op 12: Discount (old 200, new 150 -> saving 50, discount 25%)
-      var op12 = C.PERCENT_OPERATIONS['12'].calc(200, 150);
-      assert('op12 discount 200 -> 150 is 50 saving', op12.res === 50);
-
-      /* 8. Property-based checks (inverse operations) */
-      for (var k = 1; k <= 20; k++) {
-        var baseVal = 100 + k * 17.5;
-        var pctVal = 5 + (k % 40);
-        // op1 and op7 inverse relation
-        var part = (pctVal / 100) * baseVal;
-        var full = C.calcPercent('7', String(part), String(pctVal)).res;
-        assert('property: op1 and op7 inverse (iter ' + k + ')', Math.abs(full - baseVal) < 1e-6);
+      // 30 products comparison (mix of compatible kg & g)
+      var thirtyItems = [];
+      for (var t = 0; t < 30; t++) {
+        var price30 = 100 + ((t + 13) % 30) * 5;
+        thirtyItems.push({
+          price: String(price30),
+          qty: t % 2 === 0 ? '1' : '1000',
+          unit: t % 2 === 0 ? 'kg' : 'g'
+        });
       }
+      // Make index 17 strictly cheapest (price 100)
+      var expectedMinIdx = -1;
+      for (var t2 = 0; t2 < 30; t2++) {
+        if (Number(thirtyItems[t2].price) === 100) expectedMinIdx = t2;
+      }
+      var comp30 = C.compareProducts(thirtyItems);
+      assertEq('30 products validCount === 30', comp30.validCount, 30);
+      assertEq('30 products single best deal', comp30.bestDealIdxs.length, 1);
+      assertEq('30 products exact winner idx', comp30.bestDealIdxs[0], expectedMinIdx);
+      assertEq('30 products minUnitPrice = 100', comp30.minUnitPrice, 100);
+      assertEq('30 products no incompatible units', comp30.hasIncompatibleUnits, false);
+
+      // 100% promo discount: minPrice === 0 -> diffPercent === null, savingPerBase finite
+      var compFree = C.compareProducts([
+        { price: '100', qty: '1', unit: 'kg', promoType: 'percent', promoVal: '100' },
+        { price: '150', qty: '1', unit: 'kg', promoType: 'none' }
+      ]);
+      assertEq('100% promo minUnitPrice === 0', compFree.minUnitPrice, 0);
+      assertEq('100% promo winner is idx 0', compFree.bestDealIdxs.length === 1 && compFree.bestDealIdxs[0] === 0, true);
+      assertEq('100% promo worse item diffPercent === null', compFree.items[1].diffPercent, null);
+      assertEq('100% promo worse item savingPerBase === 150', compFree.items[1].savingPerBase, 150);
+      assert('100% promo savingPerBase is finite', isFinite(compFree.items[1].savingPerBase));
+
+      /* ====================================================================
+       * 9. Promos
+       * ==================================================================== */
+      assertEq('promo none', C.calcEffectivePrice('100', 'none', '50'), 100);
+      assertEq('promo percent 20%', C.calcEffectivePrice('100', 'percent', '20'), 80);
+      assertEq('promo percent 0%', C.calcEffectivePrice('100', 'percent', '0'), 100);
+      assertEq('promo percent -10% (clamped to no discount)', C.calcEffectivePrice('100', 'percent', '-10'), 100);
+      assertEq('promo percent 100% -> 0', C.calcEffectivePrice('100', 'percent', '100'), 0);
+      assertEq('promo percent 150% -> 0', C.calcEffectivePrice('100', 'percent', '150'), 0);
+      assertEq('promo card 79', C.calcEffectivePrice('100', 'card', '79'), 79);
+      assertEq('promo card 0 fallback to base', C.calcEffectivePrice('100', 'card', '0'), 100);
+      assertEq('promo card negative fallback to base', C.calcEffectivePrice('100', 'card', '-10'), 100);
+      assertEq('promo two_for_one', C.calcEffectivePrice('100', 'two_for_one'), 50);
+
+      var threeForTwo100 = C.calcEffectivePrice('100', 'three_for_two');
+      assertNear('promo three_for_two (3 x 100 -> 200 total)', threeForTwo100 * 3, 200, 1e-12);
+      assertEq('promo three_for_two (100) unit rounded = 66.67', C.roundHalfUp(threeForTwo100, 2), 66.67);
+      // IEEE-754 precision audit on three_for_two: 150 * (2/3) = 99.99999999999999 vs (150*2)/3 = 100
+      var threeForTwo150 = C.calcEffectivePrice('150', 'three_for_two');
+      if (threeForTwo150 !== 100) {
+        note('IEEE-754 SUBTLETY: calcEffectivePrice(150, "three_for_two") returns ' + threeForTwo150 + ' (p * (2/3)) instead of exact 100 ((p * 2) / 3).');
+      }
+      assertNear('promo three_for_two (150) near 100', threeForTwo150, 100, 1e-12);
+      assertEq('promo three_for_two (150) rounded = 100', C.roundHalfUp(threeForTwo150, 2), 100);
+      var item3For2 = C.calcItemUnitPrice({ price: '100', qty: '1', unit: 'unit', promoType: 'three_for_two' });
+      assertEq('item three_for_two unit price = 66.67', C.roundHalfUp(item3For2.unitPrice, 2), 66.67);
+
+      /* ====================================================================
+       * 10. Deterministic Seeded Property-Based Tests (>= 200 checks)
+       * ==================================================================== */
+      var rng = makeRng(0x5EED240);
+      var propCount = 0;
+
+      // (a) 40 checks: Op 1 <-> Op 7 inverse: part = op1(r, base); op7(part, r) == base
+      for (var i = 0; i < 40; i++) {
+        var r1 = 0.5 + rng() * 250;
+        var b1 = 0.1 + rng() * 100000;
+        var part1 = C.calcPercent('1', String(r1), String(b1)).res;
+        var back1 = C.calcPercent('7', String(part1), String(r1)).res;
+        assertNear('prop op1<->op7 inverse #' + i, back1, b1, 1e-9);
+        propCount++;
+      }
+
+      // (b) 40 checks: Op 3 -> Op 4 inverse: after p*(1+r/100), discount r/(1+r/100)% returns p
+      for (var j = 0; j < 40; j++) {
+        var p2 = 1 + rng() * 50000;
+        var r2 = 0.1 + rng() * 300;
+        var increased = C.calcPercent('3', String(p2), String(r2)).res;
+        var eqDisc = (r2 / (100 + r2)) * 100;
+        var restored = C.calcPercent('4', String(increased), String(eqDisc)).res;
+        assertNear('prop op3->op4 inverse #' + j, restored, p2, 1e-9);
+        propCount++;
+      }
+
+      // (c) 30 checks: Unit price scaling invariance: (k*price) / (k*qty) == price / qty
+      for (var s = 0; s < 30; s++) {
+        var baseP = 1 + rng() * 5000;
+        var baseQ = 0.5 + rng() * 2000;
+        var k = 0.1 + rng() * 50;
+        var uList = ['g', 'kg', 'ml', 'l', 'unit', 'pack'];
+        var u = uList[s % uList.length];
+        var a = C.calcItemUnitPrice({ price: baseP, qty: baseQ, unit: u }).unitPrice;
+        var b = C.calcItemUnitPrice({ price: baseP * k, qty: baseQ * k, unit: u }).unitPrice;
+        assertNear('prop unit scaling invariance #' + s, b, a, 1e-9);
+        propCount++;
+      }
+
+      // (d) 30 checks: compareProducts permutation invariance (winner minUnitPrice & multiset match)
+      for (var perm = 0; perm < 30; perm++) {
+        var nItems = 3 + Math.floor(rng() * 8);
+        var arr = [];
+        for (var idx = 0; idx < nItems; idx++) {
+          var qGrams = C.roundHalfUp(100 + rng() * 2000, 0);
+          arr.push({
+            price: String(C.roundHalfUp(10 + rng() * 900, 2)),
+            qty: idx % 2 === 0 ? String(qGrams) : String(qGrams / 1000),
+            unit: idx % 2 === 0 ? 'g' : 'kg'
+          });
+        }
+        var shuffled = arr.slice();
+        for (var f = shuffled.length - 1; f > 0; f--) {
+          var swap = Math.floor(rng() * (f + 1));
+          var tmp = shuffled[f];
+          shuffled[f] = shuffled[swap];
+          shuffled[swap] = tmp;
+        }
+        var cOrig = C.compareProducts(arr);
+        var cShuf = C.compareProducts(shuffled);
+        assertNear('prop permutation minUnitPrice #' + perm, cShuf.minUnitPrice, cOrig.minUnitPrice, 1e-12);
+        assertEq('prop permutation bestDeal count #' + perm, cShuf.bestDealIdxs.length, cOrig.bestDealIdxs.length);
+        propCount++;
+      }
+
+      // (e) 30 checks: Compound interest monotonicity in months and rate
+      for (var ci = 0; ci < 30; ci++) {
+        var prin = 100 + rng() * 500000;
+        var rate = 0.5 + rng() * 40;
+        var m1 = 1 + Math.floor(rng() * 120);
+        var m2 = m1 + 1 + Math.floor(rng() * 120);
+        var tM1 = C.calcPercent('11', String(prin), String(rate), 2, m1).res;
+        var tM2 = C.calcPercent('11', String(prin), String(rate), 2, m2).res;
+        var tR2 = C.calcPercent('11', String(prin), String(rate + 0.5), 2, m1).res;
+        assert('prop compound monotonic months&rate #' + ci, tM2 > tM1 && tR2 > tM1,
+          'tM1=' + tM1 + ', tM2=' + tM2 + ', tR2=' + tR2);
+        propCount++;
+      }
+
+      // (f) 30 checks: VAT extract <-> add inverse: add(gross - extract(gross)) == gross
+      for (var vi = 0; vi < 30; vi++) {
+        var gross = 0.01 + rng() * 1000000;
+        var vatExt = C.calcPercent('9', String(gross), '1', 2).res;
+        var net = gross - vatExt;
+        var grossBack = C.calcPercent('9', String(net), '2', 2).res;
+        assertNear('prop VAT extract->add inverse #' + vi, grossBack, gross, 1e-9);
+        propCount++;
+      }
+
+      // (g) 20 checks: roundHalfUp odd symmetry: roundHalfUp(-x, d) === -roundHalfUp(x, d) (mod +0)
+      for (var ri = 0; ri < 20; ri++) {
+        var x = rng() * 10000;
+        var d = ri % 5;
+        var rp = C.roundHalfUp(x, d);
+        var rn = C.roundHalfUp(-x, d);
+        var symOk = (rp === 0) ? Object.is(rn, 0) : Object.is(rn, -rp);
+        assert('prop roundHalfUp odd symmetry #' + ri, symOk, 'x=' + x + ', d=' + d + ', rp=' + rp + ', rn=' + rn);
+        propCount++;
+      }
+
+      assert('property checks count >= 200', propCount >= 200, 'count=' + propCount);
 
       /* Print results */
       var outPre = document.createElement('pre');
       outPre.id = 'result';
-      var summary = 'TOTAL=' + (passed + failed) + ' PASS=' + passed + ' FAIL=' + failed;
+      var summary = 'TOTAL=' + (passed + failed) + ' PASS=' + passed + ' FAIL=' + failed + ' PROP=' + propCount;
       if (failLog.length > 0) {
         summary += '\n' + failLog.join('\n');
+      }
+      if (notesLog.length > 0) {
+        summary += '\n' + notesLog.join('\n');
       }
       outPre.textContent = summary;
       document.body.appendChild(outPre);

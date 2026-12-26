@@ -17,21 +17,66 @@
     var s = String(val).trim().replace(/\u00A0/g, '').replace(/\s+/g, '').replace(',', '.');
     if (!s || !/^-?\d+(\.\d+)?([eE][+-]?\d+)?$/.test(s)) return NaN;
     var n = parseFloat(s);
-    return isFinite(n) ? n : NaN;
+    if (!isFinite(n)) return NaN;
+    return n === 0 ? 0 : n;
   };
 
   /**
-   * Accurate half-up rounding avoiding IEEE-754 precision artifacts (e.g. 1.005 -> 1.01).
+   * Accurate half-up rounding (half away from zero) using shortest decimal
+   * representation to avoid IEEE-754 shift artifacts (e.g. 1.005 -> 1.01,
+   * 35.855 -> 35.86, 0.1+0.2 at d=16 -> 0.3, -0 -> 0).
    */
   CalcCore.roundHalfUp = function(val, decimals) {
-    var d = typeof decimals === 'number' ? decimals : 2;
+    var d = typeof decimals === 'number' && isFinite(decimals)
+      ? Math.max(0, Math.min(20, Math.trunc(decimals)))
+      : 2;
     if (!isFinite(val)) return NaN;
+    if (val === 0) return 0;
     var sign = val < 0 ? -1 : 1;
     var absVal = Math.abs(val);
-    var shifted = Number(absVal + 'e' + d);
-    var rounded = Math.round(shifted);
-    var result = Number(rounded + 'e-' + d);
-    return sign * result;
+    if (absVal >= 9007199254740992) return val;
+
+    var expParts = absVal.toExponential().split('e');
+    var mantissa = expParts[0].replace('.', '');
+    var exp = parseInt(expParts[1], 10);
+    var sigDigits = exp + d + 1;
+
+    if (sigDigits < 0) return 0;
+    if (sigDigits === 0) {
+      var lead = parseInt(mantissa[0], 10);
+      if (lead < 5) return 0;
+      var roundUp = Number('1e' + (-d));
+      return sign * roundUp;
+    }
+    if (sigDigits >= mantissa.length) {
+      return val === 0 ? 0 : val;
+    }
+
+    var digits = mantissa.slice(0, sigDigits).split('');
+    var nextDigit = parseInt(mantissa[sigDigits], 10);
+    if (nextDigit >= 5) {
+      var carry = 1;
+      for (var i = digits.length - 1; i >= 0 && carry; i--) {
+        var sum = parseInt(digits[i], 10) + carry;
+        if (sum >= 10) {
+          digits[i] = '0';
+          carry = 1;
+        } else {
+          digits[i] = String(sum);
+          carry = 0;
+        }
+      }
+      if (carry) {
+        digits.unshift('1');
+        exp += 1;
+      }
+    }
+
+    var roundedStr = digits[0] + (digits.length > 1 ? '.' + digits.slice(1).join('') : '') + 'e' + exp;
+    var result = Number(roundedStr);
+    if (!isFinite(result) || result === 0) return 0;
+    var out = sign * result;
+    return out === 0 ? 0 : out;
   };
 
   /**
@@ -39,7 +84,9 @@
    */
   CalcCore.formatNum = function(val, decimals) {
     if (!isFinite(val)) return '—';
-    var d = typeof decimals === 'number' ? decimals : 2;
+    var d = typeof decimals === 'number' && isFinite(decimals)
+      ? Math.max(0, Math.min(20, Math.trunc(decimals)))
+      : 2;
     var rounded = CalcCore.roundHalfUp(val, d);
     return new Intl.NumberFormat('ru-RU', {
       minimumFractionDigits: 0,
@@ -103,15 +150,20 @@
     }
 
     var unitKey = item.unit || 'unit';
-    var unitMeta = CalcCore.UNITS[unitKey] || CalcCore.UNITS['unit'];
+    var unitMeta = Object.prototype.hasOwnProperty.call(CalcCore.UNITS, unitKey)
+      ? CalcCore.UNITS[unitKey]
+      : CalcCore.UNITS['unit'];
     var effectivePrice = CalcCore.calcEffectivePrice(rawPrice, item.promoType, item.promoVal);
     var totalBaseQty = (rawQty * packCount) * unitMeta.mult;
 
-    if (totalBaseQty <= 0) {
+    if (!isFinite(effectivePrice) || !isFinite(totalBaseQty) || totalBaseQty <= 0) {
       return { valid: false, unitPrice: 0, baseUnit: unitMeta.base, display: '—' };
     }
 
     var unitPrice = effectivePrice / totalBaseQty;
+    if (!isFinite(unitPrice)) {
+      return { valid: false, unitPrice: 0, baseUnit: unitMeta.base, display: '—' };
+    }
     return {
       valid: true,
       unitPrice: unitPrice,
@@ -184,7 +236,9 @@
         c.diffPercent = 0;
       } else {
         c.isBest = false;
-        c.diffPercent = CalcCore.roundHalfUp(((c.unitPrice - minPrice) / minPrice) * 100, 1);
+        c.diffPercent = minPrice > 0
+          ? CalcCore.roundHalfUp(((c.unitPrice - minPrice) / minPrice) * 100, 1)
+          : null;
         c.savingPerBase = CalcCore.roundHalfUp(c.unitPrice - minPrice, 2);
       }
     });
@@ -217,12 +271,14 @@
       p2: 'Число',
       sep: '% от',
       end: '',
-      calc: function(v1, v2) {
+      calc: function(v1, v2, decimals) {
+        var d = typeof decimals === 'number' && isFinite(decimals) ? decimals : 2;
         var r = (v1 / 100) * v2;
+        var formatted = CalcCore.formatNum(r, d);
         return {
           res: r,
-          display: CalcCore.formatNum(r, 2),
-          formula: '(' + v1 + ' / 100) × ' + v2 + ' = ' + CalcCore.formatNum(r, 2),
+          display: formatted,
+          formula: '(' + v1 + ' / 100) × ' + v2 + ' = ' + formatted,
           step: 'Делим процент ' + v1 + ' на 100 и умножаем на число ' + v2
         };
       }
@@ -239,13 +295,15 @@
       p2: 'Число 2',
       sep: 'от',
       end: '',
-      calc: function(v1, v2) {
+      calc: function(v1, v2, decimals) {
         if (v2 === 0) return { error: 'Деление на ноль невозможно (второе число = 0)' };
+        var d = typeof decimals === 'number' && isFinite(decimals) ? decimals : 2;
         var r = (v1 / v2) * 100;
+        var formatted = CalcCore.formatNum(r, d);
         return {
           res: r,
-          display: CalcCore.formatNum(r, 2) + '%',
-          formula: '(' + v1 + ' / ' + v2 + ') × 100% = ' + CalcCore.formatNum(r, 2) + '%',
+          display: formatted + '%',
+          formula: '(' + v1 + ' / ' + v2 + ') × 100% = ' + formatted + '%',
           step: 'Делим ' + v1 + ' на ' + v2 + ' и переводим в проценты'
         };
       }
@@ -262,14 +320,16 @@
       p2: 'Процент (%)',
       sep: '+',
       end: '%',
-      calc: function(v1, v2) {
+      calc: function(v1, v2, decimals) {
+        var d = typeof decimals === 'number' && isFinite(decimals) ? decimals : 2;
         var delta = (v1 * v2) / 100;
         var r = v1 + delta;
+        var formatted = CalcCore.formatNum(r, d);
         return {
           res: r,
-          display: CalcCore.formatNum(r, 2),
-          formula: v1 + ' + (' + v1 + ' × ' + v2 + '%) = ' + CalcCore.formatNum(r, 2),
-          step: 'Прибавка составляет ' + CalcCore.formatNum(delta, 2) + ' (итого ' + CalcCore.formatNum(r, 2) + ')'
+          display: formatted,
+          formula: v1 + ' + (' + v1 + ' × ' + v2 + '%) = ' + formatted,
+          step: 'Прибавка составляет ' + CalcCore.formatNum(delta, d) + ' (итого ' + formatted + ')'
         };
       }
     },
@@ -285,14 +345,16 @@
       p2: 'Процент (%)',
       sep: '−',
       end: '%',
-      calc: function(v1, v2) {
+      calc: function(v1, v2, decimals) {
+        var d = typeof decimals === 'number' && isFinite(decimals) ? decimals : 2;
         var delta = (v1 * v2) / 100;
         var r = v1 - delta;
+        var formatted = CalcCore.formatNum(r, d);
         return {
           res: r,
-          display: CalcCore.formatNum(r, 2),
-          formula: v1 + ' − (' + v1 + ' × ' + v2 + '%) = ' + CalcCore.formatNum(r, 2),
-          step: 'Скидка составляет ' + CalcCore.formatNum(delta, 2) + ' (остаётся ' + CalcCore.formatNum(r, 2) + ')'
+          display: formatted,
+          formula: v1 + ' − (' + v1 + ' × ' + v2 + '%) = ' + formatted,
+          step: 'Скидка составляет ' + CalcCore.formatNum(delta, d) + ' (остаётся ' + formatted + ')'
         };
       }
     },
@@ -308,14 +370,19 @@
       p2: 'Число 2',
       sep: 'больше чем',
       end: '',
-      calc: function(v1, v2) {
+      calc: function(v1, v2, decimals) {
         if (v2 === 0) return { error: 'Деление на ноль невозможно (второе число = 0)' };
-        var r = ((v1 - v2) / v2) * 100;
+        var d = typeof decimals === 'number' && isFinite(decimals) ? decimals : 2;
+        var denom = Math.abs(v2);
+        var r = ((v1 - v2) / denom) * 100;
+        var formatted = CalcCore.formatNum(r, d);
+        var prefix = r > 0 ? '+' : '';
+        var denomLabel = v2 < 0 ? '|' + v2 + '|' : String(v2);
         return {
           res: r,
-          display: (r > 0 ? '+' : '') + CalcCore.formatNum(r, 2) + '%',
-          formula: '((' + v1 + ' − ' + v2 + ') / ' + v2 + ') × 100% = ' + CalcCore.formatNum(r, 2) + '%',
-          step: 'Разница (' + (v1 - v2) + ') делится на базу ' + v2
+          display: prefix + formatted + '%',
+          formula: '((' + v1 + ' − ' + v2 + ') / ' + denomLabel + ') × 100% = ' + prefix + formatted + '%',
+          step: 'Разница (' + CalcCore.formatNum(v1 - v2, d) + ') делится на базу ' + denomLabel
         };
       }
     },
@@ -331,14 +398,20 @@
       p2: 'Число 2',
       sep: 'меньше чем',
       end: '',
-      calc: function(v1, v2) {
+      calc: function(v1, v2, decimals) {
         if (v2 === 0) return { error: 'Деление на ноль невозможно (второе число = 0)' };
-        var r = ((v2 - v1) / v2) * 100;
+        var d = typeof decimals === 'number' && isFinite(decimals) ? decimals : 2;
+        var denom = Math.abs(v2);
+        var r = ((v2 - v1) / denom) * 100;
+        var formatted = CalcCore.formatNum(r, d);
+        var denomLabel = v2 < 0 ? '|' + v2 + '|' : String(v2);
         return {
           res: r,
-          display: CalcCore.formatNum(r, 2) + '%',
-          formula: '((' + v2 + ' − ' + v1 + ') / ' + v2 + ') × 100% = ' + CalcCore.formatNum(r, 2) + '%',
-          step: 'Уменьшение от ' + v2 + ' до ' + v1
+          display: formatted + '%',
+          formula: '((' + v2 + ' − ' + v1 + ') / ' + denomLabel + ') × 100% = ' + formatted + '%',
+          step: r >= 0
+            ? 'Уменьшение от ' + v2 + ' до ' + v1
+            : 'Увеличение от ' + v2 + ' до ' + v1 + ' (на ' + CalcCore.formatNum(Math.abs(r), d) + '%)'
         };
       }
     },
@@ -354,14 +427,16 @@
       p2: 'Процент (%)',
       sep: 'это',
       end: '%',
-      calc: function(v1, v2) {
+      calc: function(v1, v2, decimals) {
         if (v2 === 0) return { error: 'Процент не может быть равен 0' };
+        var d = typeof decimals === 'number' && isFinite(decimals) ? decimals : 2;
         var r = (v1 / v2) * 100;
+        var formatted = CalcCore.formatNum(r, d);
         return {
           res: r,
-          display: CalcCore.formatNum(r, 2),
-          formula: '(' + v1 + ' / ' + v2 + ') × 100 = ' + CalcCore.formatNum(r, 2),
-          step: 'Если ' + v1 + ' составляет ' + v2 + '%, то 100% равно ' + CalcCore.formatNum(r, 2)
+          display: formatted,
+          formula: '(' + v1 + ' / ' + v2 + ') × 100 = ' + formatted,
+          step: 'Если ' + v1 + ' составляет ' + v2 + '%, то 100% равно ' + formatted
         };
       }
     },
@@ -377,15 +452,17 @@
       p2: 'Стало',
       sep: '→',
       end: '',
-      calc: function(v1, v2) {
+      calc: function(v1, v2, decimals) {
         if (v1 === 0) return { error: 'Начальное значение не может быть равно 0' };
+        var d = typeof decimals === 'number' && isFinite(decimals) ? decimals : 2;
         var r = ((v2 - v1) / Math.abs(v1)) * 100;
         var prefix = r > 0 ? '+' : '';
+        var formatted = CalcCore.formatNum(r, d);
         return {
           res: r,
-          display: prefix + CalcCore.formatNum(r, 2) + '%',
-          formula: '((' + v2 + ' − ' + v1 + ') / |' + v1 + '|) × 100% = ' + prefix + CalcCore.formatNum(r, 2) + '%',
-          step: r >= 0 ? 'Рост на ' + CalcCore.formatNum(r, 2) + '%' : 'Падение на ' + CalcCore.formatNum(Math.abs(r), 2) + '%'
+          display: prefix + formatted + '%',
+          formula: '((' + v2 + ' − ' + v1 + ') / |' + v1 + '|) × 100% = ' + prefix + formatted + '%',
+          step: r >= 0 ? 'Рост на ' + formatted + '%' : 'Падение на ' + CalcCore.formatNum(Math.abs(r), d) + '%'
         };
       }
     },
@@ -402,24 +479,27 @@
       sep: 'расчёт',
       end: '',
       isCustomMode: true,
-      calc: function(sum, mode) {
+      calc: function(sum, mode, decimals) {
+        if (sum < 0) return { error: 'Сумма не может быть отрицательной' };
+        if (mode !== 1 && mode !== 2) return { error: 'Некорректный режим расчёта НДС' };
+        var d = typeof decimals === 'number' && isFinite(decimals) ? decimals : 2;
         if (mode === 2) {
           var ndsAdd = sum * 0.20;
           var totalAdd = sum + ndsAdd;
           return {
             res: totalAdd,
-            display: CalcCore.formatNum(totalAdd, 2) + ' ₽',
-            formula: 'НДС 20%: ' + CalcCore.formatNum(ndsAdd, 2) + ' ₽ | Итого с НДС: ' + CalcCore.formatNum(totalAdd, 2) + ' ₽',
-            step: 'Начислено 20% НДС (' + CalcCore.formatNum(ndsAdd, 2) + ' ₽) к базе ' + CalcCore.formatNum(sum, 2) + ' ₽'
+            display: CalcCore.formatNum(totalAdd, d) + ' ₽',
+            formula: 'НДС 20%: ' + CalcCore.formatNum(ndsAdd, d) + ' ₽ | Итого с НДС: ' + CalcCore.formatNum(totalAdd, d) + ' ₽',
+            step: 'Начислено 20% НДС (' + CalcCore.formatNum(ndsAdd, d) + ' ₽) к базе ' + CalcCore.formatNum(sum, d) + ' ₽'
           };
         } else {
           var base = sum / 1.20;
           var ndsExt = sum - base;
           return {
             res: ndsExt,
-            display: CalcCore.formatNum(ndsExt, 2) + ' ₽',
-            formula: 'НДС 20%: ' + CalcCore.formatNum(ndsExt, 2) + ' ₽ | Без НДС: ' + CalcCore.formatNum(base, 2) + ' ₽',
-            step: 'В сумме ' + CalcCore.formatNum(sum, 2) + ' ₽ заложено ' + CalcCore.formatNum(ndsExt, 2) + ' ₽ НДС'
+            display: CalcCore.formatNum(ndsExt, d) + ' ₽',
+            formula: 'НДС 20%: ' + CalcCore.formatNum(ndsExt, d) + ' ₽ | Без НДС: ' + CalcCore.formatNum(base, d) + ' ₽',
+            step: 'В сумме ' + CalcCore.formatNum(sum, d) + ' ₽ заложено ' + CalcCore.formatNum(ndsExt, d) + ' ₽ НДС'
           };
         }
       }
@@ -436,16 +516,18 @@
       p2: 'Наценка (%)',
       sep: 'с наценкой',
       end: '%',
-      calc: function(cost, markup) {
+      calc: function(cost, markup, decimals) {
         if (cost < 0) return { error: 'Себестоимость не может быть отрицательной' };
+        if (markup <= -100) return { error: 'Наценка должна быть больше −100%' };
+        var d = typeof decimals === 'number' && isFinite(decimals) ? decimals : 2;
         var price = cost * (1 + markup / 100);
         var profit = price - cost;
         var margin = price > 0 ? (profit / price) * 100 : 0;
         return {
           res: price,
-          display: CalcCore.formatNum(price, 2) + ' ₽',
-          formula: 'Цена продажи: ' + CalcCore.formatNum(price, 2) + ' ₽ | Маржа: ' + CalcCore.formatNum(margin, 1) + '%',
-          step: 'Прибыль с единицы: ' + CalcCore.formatNum(profit, 2) + ' ₽ (маржинальность ' + CalcCore.formatNum(margin, 1) + '%)'
+          display: CalcCore.formatNum(price, d) + ' ₽',
+          formula: 'Цена продажи: ' + CalcCore.formatNum(price, d) + ' ₽ | Маржа: ' + CalcCore.formatNum(margin, d) + '%',
+          step: 'Прибыль с единицы: ' + CalcCore.formatNum(profit, d) + ' ₽ (маржинальность ' + CalcCore.formatNum(margin, d) + '%)'
         };
       }
     },
@@ -461,15 +543,27 @@
       p2: 'Ставка (% год)',
       sep: 'под',
       end: '%',
-      calc: function(principal, rate, months) {
-        var m = months || 12;
+      calc: function(principal, rate, months, decimals) {
+        if (principal < 0) return { error: 'Сумма вклада не может быть отрицательной' };
+        if (rate <= -1200) return { error: 'Ставка не может быть ≤ −1200%' };
+        var m = 12;
+        if (months !== undefined && months !== null && months !== '') {
+          if (typeof months !== 'number' || !isFinite(months) || months <= 0) {
+            return { error: 'Срок вклада должен быть больше 0 месяцев' };
+          }
+          m = months;
+        }
+        if (m > 600) return { error: 'Срок не может превышать 600 месяцев' };
+        var d = typeof decimals === 'number' && isFinite(decimals) ? decimals : 2;
         var monthlyRate = (rate / 100) / 12;
         var total = principal * Math.pow(1 + monthlyRate, m);
+        if (!isFinite(total)) return { error: 'Результат слишком велик (переполнение)' };
         var interest = total - principal;
+        var interestPrefix = interest >= 0 ? '+' : '';
         return {
           res: total,
-          display: CalcCore.formatNum(total, 2) + ' ₽',
-          formula: 'Доход: +' + CalcCore.formatNum(interest, 2) + ' ₽ | Итог через ' + m + ' мес: ' + CalcCore.formatNum(total, 2) + ' ₽',
+          display: CalcCore.formatNum(total, d) + ' ₽',
+          formula: 'Доход: ' + interestPrefix + CalcCore.formatNum(interest, d) + ' ₽ | Итог через ' + m + ' мес: ' + CalcCore.formatNum(total, d) + ' ₽',
           step: 'Капитализация ежемесячно под ' + rate + '% годовых за ' + m + ' мес.'
         };
       }
@@ -486,15 +580,27 @@
       p2: 'Новая цена',
       sep: '→',
       end: '',
-      calc: function(oldPrice, newPrice) {
+      calc: function(oldPrice, newPrice, decimals) {
         if (oldPrice <= 0) return { error: 'Старая цена должна быть больше нуля' };
+        if (newPrice < 0) return { error: 'Новая цена не может быть отрицательной' };
+        var d = typeof decimals === 'number' && isFinite(decimals) ? decimals : 2;
         var diff = oldPrice - newPrice;
         var pct = (diff / oldPrice) * 100;
+        if (diff < 0) {
+          var overpay = Math.abs(diff);
+          var overPct = Math.abs(pct);
+          return {
+            res: diff,
+            display: 'Наценка ' + CalcCore.formatNum(overPct, d) + '%',
+            formula: 'Переплата: ' + CalcCore.formatNum(overpay, d) + ' ₽ (+' + CalcCore.formatNum(overPct, d) + '%)',
+            step: 'Цена выросла на ' + CalcCore.formatNum(overpay, d) + ' ₽ относительно исходной'
+          };
+        }
         return {
           res: diff,
-          display: 'Скидка ' + CalcCore.formatNum(pct, 1) + '%',
-          formula: 'Экономия: ' + CalcCore.formatNum(diff, 2) + ' ₽ (скидка ' + CalcCore.formatNum(pct, 1) + '%)',
-          step: 'Вы экономите ' + CalcCore.formatNum(diff, 2) + ' ₽ относительно исходной цены'
+          display: 'Скидка ' + CalcCore.formatNum(pct, d) + '%',
+          formula: 'Экономия: ' + CalcCore.formatNum(diff, d) + ' ₽ (скидка ' + CalcCore.formatNum(pct, d) + '%)',
+          step: 'Вы экономите ' + CalcCore.formatNum(diff, d) + ' ₽ относительно исходной цены'
         };
       }
     }
@@ -504,8 +610,12 @@
    * Helper to execute a percent operation by ID with arguments
    */
   CalcCore.calcPercent = function(opId, v1Str, v2Str, roundDecimals, opt3) {
-    var op = CalcCore.PERCENT_OPERATIONS[String(opId)];
-    if (!op) return { error: 'Неизвестная операция' };
+    var opKey = String(opId);
+    if (!Object.prototype.hasOwnProperty.call(CalcCore.PERCENT_OPERATIONS, opKey)) {
+      return { error: 'Неизвестная операция' };
+    }
+    var op = CalcCore.PERCENT_OPERATIONS[opKey];
+    if (!op || typeof op.calc !== 'function') return { error: 'Неизвестная операция' };
 
     var v1 = CalcCore.parseNum(v1Str);
     var v2 = CalcCore.parseNum(v2Str);
@@ -513,10 +623,15 @@
       return { error: 'Пожалуйста, введите корректные числовые значения' };
     }
 
-    var result = op.calc(v1, v2, opt3);
+    var decimals = (typeof roundDecimals === 'number' && isFinite(roundDecimals)) ? roundDecimals : 2;
+    var result = opKey === '11'
+      ? op.calc(v1, v2, opt3, decimals)
+      : op.calc(v1, v2, decimals);
     if (result.error) return result;
+    if (typeof result.res === 'number' && !isFinite(result.res)) {
+      return { error: 'Результат превышает допустимый предел вычислений' };
+    }
 
-    var decimals = typeof roundDecimals === 'number' ? roundDecimals : 2;
     if (typeof result.res === 'number') {
       result.rounded = CalcCore.roundHalfUp(result.res, decimals);
     }

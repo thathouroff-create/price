@@ -8,6 +8,9 @@
 
   var state = null;
   var swRegistration = null;
+  var initialized = false;
+  var pendingUpdateWorker = null;
+  var infoToastTimer = null;
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', initApp);
@@ -16,6 +19,8 @@
   }
 
   function initApp() {
+    if (initialized) return;
+    initialized = true;
     // 1. Load State
     if (window.StorageManager) {
       state = window.StorageManager.loadState();
@@ -154,13 +159,13 @@
 
     var isDismissed = false;
     try {
-      isDismissed = localStorage.getItem('calc_install_dismissed') === '1';
+      isDismissed = localStorage.getItem('price.v2.installDismissed') === '1';
     } catch (e) {}
 
     var isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
     if (isStandalone) {
-      if (installBtn) installBtn.style.display = 'none';
-      if (installBanner) installBanner.style.display = 'none';
+      if (installBtn) installBtn.classList.add('is-hidden');
+      if (installBanner) installBanner.classList.add('is-hidden');
       return;
     }
 
@@ -169,21 +174,21 @@
       deferredInstallPrompt = e;
 
       if (installBtn) {
-        installBtn.style.display = 'inline-flex';
+        installBtn.classList.remove('is-hidden');
       }
 
       if (installBanner && !isDismissed) {
-        installBanner.style.display = 'flex';
+        installBanner.classList.remove('is-hidden');
       }
     });
 
     var isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
     if (isIos && !isStandalone) {
       if (installBtn) {
-        installBtn.style.display = 'inline-flex';
+        installBtn.classList.remove('is-hidden');
       }
       if (installBanner && !isDismissed) {
-        installBanner.style.display = 'flex';
+        installBanner.classList.remove('is-hidden');
         var desc = installBanner.querySelector('.pwa-install-desc');
         if (desc) desc.textContent = 'Нажмите «Поделиться» ⎋ и «На экран Домой» ➕';
       }
@@ -191,18 +196,26 @@
 
     function triggerInstall() {
       if (deferredInstallPrompt) {
-        deferredInstallPrompt.prompt();
-        deferredInstallPrompt.userChoice.then(function(choice) {
-          if (choice.outcome === 'accepted') {
-            if (installBtn) installBtn.style.display = 'none';
-            if (installBanner) installBanner.style.display = 'none';
+        var promptRef = deferredInstallPrompt;
+        deferredInstallPrompt = null;
+        try {
+          var promptResult = promptRef.prompt();
+          if (promptResult && typeof promptResult.catch === 'function') {
+            promptResult.catch(function() {});
           }
-          deferredInstallPrompt = null;
-        });
+          if (promptRef.userChoice && typeof promptRef.userChoice.then === 'function') {
+            promptRef.userChoice.then(function(choice) {
+              if (choice && choice.outcome === 'accepted') {
+                if (installBtn) installBtn.classList.add('is-hidden');
+                if (installBanner) installBanner.classList.add('is-hidden');
+              }
+            }).catch(function() {});
+          }
+        } catch (err) {}
       } else if (isIos) {
-        alert('Чтобы добавить Calc+ на экран:\n1. Нажмите иконку «Поделиться» (⎋) внизу экрана Safari.\n2. Выберите пункт «На экран „Домой“» ➕.');
+        showInfoToast('Safari: «Поделиться» (⎋) → «На экран „Домой“» ➕');
       } else {
-        alert('Для установки используйте меню браузера (⋮) → «Установить приложение» или «Добавить на главный экран».');
+        showInfoToast('Меню браузера (⋮) → «Установить приложение»');
       }
     }
 
@@ -214,16 +227,16 @@
     }
     if (dismissBtn) {
       dismissBtn.addEventListener('click', function() {
-        if (installBanner) installBanner.style.display = 'none';
+        if (installBanner) installBanner.classList.add('is-hidden');
         try {
-          localStorage.setItem('calc_install_dismissed', '1');
+          localStorage.setItem('price.v2.installDismissed', '1');
         } catch (e) {}
       });
     }
 
     window.addEventListener('appinstalled', function() {
-      if (installBtn) installBtn.style.display = 'none';
-      if (installBanner) installBanner.style.display = 'none';
+      if (installBtn) installBtn.classList.add('is-hidden');
+      if (installBanner) installBanner.classList.add('is-hidden');
       deferredInstallPrompt = null;
     });
   }
@@ -282,27 +295,49 @@
 
   /* --- Theme Management --- */
   var THEMES = ['dark', 'light', 'indigo', 'auto'];
+  var THEME_COLORS = {
+    dark: '#0a0e17',
+    light: '#f8fafc',
+    indigo: '#0b0f19'
+  };
 
   function setupThemeToggle() {
     var themeBtn = document.getElementById('themeToggleBtn');
-    if (!themeBtn) return;
+    if (themeBtn) {
+      themeBtn.addEventListener('click', function() {
+        var currentIdx = THEMES.indexOf(state.theme);
+        var nextTheme = THEMES[(currentIdx + 1) % THEMES.length];
+        state.theme = nextTheme;
+        saveState();
+        applyTheme(nextTheme);
+      });
+    }
 
-    themeBtn.addEventListener('click', function() {
-      var currentIdx = THEMES.indexOf(state.theme);
-      var nextTheme = THEMES[(currentIdx + 1) % THEMES.length];
-      state.theme = nextTheme;
-      saveState();
-      applyTheme(nextTheme);
-    });
+    if (window.matchMedia) {
+      var mq = window.matchMedia('(prefers-color-scheme: dark)');
+      var onSchemeChange = function() {
+        if (state && state.theme === 'auto') {
+          applyTheme('auto');
+        }
+      };
+      if (mq.addEventListener) {
+        mq.addEventListener('change', onSchemeChange);
+      } else if (mq.addListener) {
+        mq.addListener(onSchemeChange);
+      }
+    }
   }
 
   function applyTheme(theme) {
     var root = document.documentElement;
     var themeBtn = document.getElementById('themeToggleBtn');
+    var themeMeta = document.querySelector('meta[name="theme-color"]');
+    var resolvedTheme = theme;
 
     if (theme === 'auto') {
-      var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-      root.setAttribute('data-theme', prefersDark ? 'dark' : 'light');
+      var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      resolvedTheme = prefersDark ? 'dark' : 'light';
+      root.setAttribute('data-theme', resolvedTheme);
       if (themeBtn) themeBtn.textContent = '🌓 Авто';
     } else {
       root.setAttribute('data-theme', theme);
@@ -312,16 +347,36 @@
         else if (theme === 'indigo') themeBtn.textContent = '🔮 Индиго';
       }
     }
+
+    if (themeMeta && THEME_COLORS[resolvedTheme]) {
+      themeMeta.setAttribute('content', THEME_COLORS[resolvedTheme]);
+    }
   }
 
   /* --- Service Worker & Update Lifecycle --- */
   function setupServiceWorker() {
-    if (!('serviceWorker' in navigator) || location.protocol !== 'https:' && location.hostname !== 'localhost') {
+    var isSecureHost = location.protocol === 'https:' ||
+      location.hostname === 'localhost' ||
+      location.hostname === '127.0.0.1';
+    if (!('serviceWorker' in navigator) || !isSecureHost) {
       return;
+    }
+
+    var toastActionBtn = document.querySelector('#globalToast .toast-action-btn');
+    if (toastActionBtn) {
+      toastActionBtn.addEventListener('click', function() {
+        if (pendingUpdateWorker) {
+          pendingUpdateWorker.postMessage({ type: 'SKIP_WAITING' });
+        }
+      });
     }
 
     navigator.serviceWorker.register('./sw.js').then(function(reg) {
       swRegistration = reg;
+
+      if (reg.waiting && navigator.serviceWorker.controller) {
+        showUpdateToast(reg.waiting);
+      }
 
       // Check for updates
       reg.addEventListener('updatefound', function() {
@@ -346,7 +401,33 @@
     });
   }
 
+  function showInfoToast(msg, durationMs) {
+    if (pendingUpdateWorker) {
+      // Do not clobber a persistent SW update prompt
+      return;
+    }
+    var toast = document.getElementById('globalToast');
+    if (!toast) return;
+
+    var textEl = toast.querySelector('.toast-text');
+    var actionEl = toast.querySelector('.toast-action-btn');
+
+    if (textEl) textEl.textContent = msg;
+    if (actionEl) actionEl.classList.add('is-hidden');
+    toast.classList.add('show');
+
+    clearTimeout(infoToastTimer);
+    infoToastTimer = setTimeout(function() {
+      if (!pendingUpdateWorker) {
+        toast.classList.remove('show');
+      }
+    }, typeof durationMs === 'number' ? durationMs : 2800);
+  }
+
   function showUpdateToast(worker) {
+    pendingUpdateWorker = worker;
+    clearTimeout(infoToastTimer);
+
     var toast = document.getElementById('globalToast');
     if (!toast) return;
 
@@ -355,18 +436,16 @@
 
     if (textEl) textEl.textContent = 'Доступно обновление приложения';
     if (actionEl) {
-      actionEl.style.display = 'inline-block';
+      actionEl.classList.remove('is-hidden');
       actionEl.textContent = 'Обновить';
-      actionEl.onclick = function() {
-        worker.postMessage({ type: 'SKIP_WAITING' });
-      };
     }
     toast.classList.add('show');
   }
 
   window.App = {
     init: initApp,
-    switchTab: switchTab
+    switchTab: switchTab,
+    showToast: showInfoToast
   };
 
 })();

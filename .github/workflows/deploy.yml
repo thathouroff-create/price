@@ -23,6 +23,7 @@ jobs:
         run: |
           mkdir -p .dist/css .dist/js .dist/icons
           cp index.html manifest.json sw.js .dist/
+          [ -f .nojekyll ] && cp .nojekyll .dist/
           cp -r css/* .dist/css/
           cp -r js/* .dist/js/
           cp -r icons/* .dist/icons/

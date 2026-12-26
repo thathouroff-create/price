@@ -4,8 +4,9 @@
  * destination-aware offline fallbacks, and non-disruptive update lifecycle.
  */
 
-const APP_VERSION = '2.3.0';
-const CACHE_NAME = 'price-v' + APP_VERSION;
+const APP_VERSION = '2.4.0';
+const CACHE_PREFIX = 'price-v';
+const CACHE_NAME = CACHE_PREFIX + APP_VERSION;
 
 const STATIC_ASSETS = [
   './',
@@ -36,7 +37,7 @@ self.addEventListener('activate', event => {
     caches.keys().then(keys => {
       return Promise.all(
         keys.map(key => {
-          if (key !== CACHE_NAME) {
+          if (key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME) {
             return caches.delete(key);
           }
         })
@@ -45,17 +46,32 @@ self.addEventListener('activate', event => {
   );
 });
 
+function isCacheableSameOrigin(res, reqUrl) {
+  return res && res.status === 200 && res.type === 'basic' && reqUrl.origin === self.location.origin;
+}
+
 self.addEventListener('fetch', event => {
   const req = event.request;
+  if (req.method !== 'GET') return;
 
-  // 1. Navigation requests (HTML document): Network-First with Cache fallback
+  let reqUrl;
+  try {
+    reqUrl = new URL(req.url);
+  } catch (e) {
+    return;
+  }
+  if (reqUrl.protocol !== 'https:' && reqUrl.protocol !== 'http:') {
+    return;
+  }
+
+  // 1. Navigation requests (HTML document): Network-First with canonical Cache fallback
   if (req.mode === 'navigate' || req.destination === 'document') {
     event.respondWith(
       fetch(req)
         .then(res => {
-          if (res && res.status === 200) {
+          if (isCacheableSameOrigin(res, reqUrl)) {
             const resClone = res.clone();
-            caches.open(CACHE_NAME).then(cache => cache.put(req, resClone));
+            caches.open(CACHE_NAME).then(cache => cache.put('./index.html', resClone));
           }
           return res;
         })
@@ -71,7 +87,7 @@ self.addEventListener('fetch', event => {
     event.respondWith(
       caches.match(req).then(cached => {
         return cached || fetch(req).then(res => {
-          if (res && res.status === 200) {
+          if (isCacheableSameOrigin(res, reqUrl)) {
             const resClone = res.clone();
             caches.open(CACHE_NAME).then(cache => cache.put(req, resClone));
           }
@@ -88,11 +104,13 @@ self.addEventListener('fetch', event => {
   event.respondWith(
     caches.match(req).then(cached => {
       return cached || fetch(req).then(res => {
-        if (res && res.status === 200) {
+        if (isCacheableSameOrigin(res, reqUrl)) {
           const resClone = res.clone();
           caches.open(CACHE_NAME).then(cache => cache.put(req, resClone));
         }
         return res;
+      }).catch(() => {
+        return Response.error();
       });
     })
   );

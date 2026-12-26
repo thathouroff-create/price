@@ -51,6 +51,29 @@
     }
   }
 
+  function createSvgIcon(elements) {
+    var ns = 'http://www.w3.org/2000/svg';
+    var svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('class', 'pill-svg');
+    svg.setAttribute('width', '13');
+    svg.setAttribute('height', '13');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '2');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+    elements.forEach(function(def) {
+      var el = document.createElementNS(ns, def.tag);
+      Object.keys(def.attrs).forEach(function(attr) {
+        el.setAttribute(attr, def.attrs[attr]);
+      });
+      svg.appendChild(el);
+    });
+    return svg;
+  }
+
   function handleInput(e) {
     var target = e.target;
     var card = target.closest('.product-card');
@@ -66,7 +89,15 @@
     } else if (target.classList.contains('input-qty')) {
       item.qty = target.value.slice(0, 20);
     } else if (target.classList.contains('input-pack-count')) {
-      item.packCount = Math.max(1, parseInt(target.value, 10) || 1);
+      var parsedPack = parseInt(target.value, 10);
+      item.packCount = isNaN(parsedPack) ? 1 : Math.max(1, Math.min(100, parsedPack));
+      if (target.value !== '' && String(item.packCount) !== target.value) {
+        target.value = String(item.packCount);
+      }
+      var packLabelEl = card.querySelector('.pack-pill-label');
+      if (packLabelEl) {
+        packLabelEl.textContent = 'Упаковка (' + item.packCount + ' шт)';
+      }
     } else if (target.classList.contains('input-promo-val')) {
       item.promoVal = target.value.slice(0, 20);
     }
@@ -121,6 +152,7 @@
       if (packPanel) {
         var isOpen = packPanel.classList.toggle('open');
         packToggle.classList.toggle('active', isOpen);
+        packToggle.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
         triggerHaptic(10);
       }
       return;
@@ -134,6 +166,7 @@
       if (promoPanel) {
         var isOpen2 = promoPanel.classList.toggle('open');
         promoToggle.classList.toggle('active', isOpen2);
+        promoToggle.setAttribute('aria-expanded', isOpen2 ? 'true' : 'false');
         triggerHaptic(10);
       }
       return;
@@ -147,12 +180,12 @@
 
     if (promoType === 'percent') {
       promoValLabel.textContent = 'Размер скидки (%)';
-      promoValInput.style.display = 'block';
+      promoValInput.classList.remove('is-hidden');
     } else if (promoType === 'card') {
       promoValLabel.textContent = 'Цена по карте (₽)';
-      promoValInput.style.display = 'block';
+      promoValInput.classList.remove('is-hidden');
     } else {
-      promoValInput.style.display = 'none';
+      promoValInput.classList.add('is-hidden');
       promoValLabel.textContent = '';
     }
   }
@@ -166,8 +199,11 @@
   UiPrice.addProduct = function() {
     if (stateRef.products.length >= 30) return;
     var defaultUnit = stateRef.products.length > 0 ? stateRef.products[0].unit : 'kg';
+    var newId = stateRef.products.reduce(function(max, p) {
+      return Math.max(max, p.id || 0);
+    }, Date.now()) + 1;
     var newProd = {
-      id: Date.now(),
+      id: newId,
       name: '',
       price: '',
       qty: '',
@@ -201,6 +237,8 @@
     var verdictBanner = document.createElement('div');
     verdictBanner.className = 'verdict-banner';
     verdictBanner.id = 'priceVerdictBanner';
+    verdictBanner.setAttribute('role', 'status');
+    verdictBanner.setAttribute('aria-live', 'polite');
     var verdictTitle = document.createElement('div');
     verdictTitle.className = 'verdict-title';
     verdictBanner.appendChild(verdictTitle);
@@ -276,15 +314,22 @@
     grid.className = 'input-grid';
 
     // Price
+    var priceId = 'price-' + p.id;
+    var qtyId = 'qty-' + p.id;
+    var packId = 'pack-' + p.id;
+    var promoId = 'promo-' + p.id;
+
     var cellPrice = document.createElement('div');
     cellPrice.className = 'input-cell';
     var labelPrice = document.createElement('label');
+    labelPrice.htmlFor = priceId;
     labelPrice.textContent = 'ЦЕНА';
     cellPrice.appendChild(labelPrice);
 
     var priceWrapper = document.createElement('div');
     priceWrapper.className = 'input-with-addon';
     var inputPrice = document.createElement('input');
+    inputPrice.id = priceId;
     inputPrice.type = 'text';
     inputPrice.inputMode = 'decimal';
     inputPrice.className = 'app-input input-price';
@@ -303,25 +348,25 @@
     var cellQty = document.createElement('div');
     cellQty.className = 'input-cell';
     var labelQty = document.createElement('label');
+    labelQty.htmlFor = qtyId;
     labelQty.textContent = 'ОБЪЁМ / ВЕС / КОЛ-ВО';
     cellQty.appendChild(labelQty);
 
     var qtyWrapper = document.createElement('div');
-    qtyWrapper.style.display = 'flex';
-    qtyWrapper.style.gap = '6px';
+    qtyWrapper.className = 'qty-wrapper';
 
     var inputQty = document.createElement('input');
+    inputQty.id = qtyId;
     inputQty.type = 'text';
     inputQty.inputMode = 'decimal';
     inputQty.className = 'app-input input-qty';
-    inputQty.style.flex = '1';
     inputQty.value = p.qty || '';
     inputQty.placeholder = '0';
     qtyWrapper.appendChild(inputQty);
 
     var selectUnit = document.createElement('select');
     selectUnit.className = 'app-select select-unit';
-    selectUnit.style.width = '75px';
+    selectUnit.setAttribute('aria-label', 'Единица измерения');
     UNITS.forEach(function(u) {
       var opt = document.createElement('option');
       opt.value = u.key;
@@ -339,28 +384,55 @@
     var optionsStrip = document.createElement('div');
     optionsStrip.className = 'options-strip';
 
+    var packPanelId = 'pack-panel-' + p.id;
+    var promoPanelId = 'promo-panel-' + p.id;
+    var isPackOpen = p.packCount > 1;
+    var isPromoOpen = p.promoType !== 'none';
+
     var btnPack = document.createElement('button');
     btnPack.type = 'button';
-    btnPack.className = 'pill-toggle toggle-pack' + (p.packCount > 1 ? ' active' : '');
-    btnPack.innerHTML = '<svg class="pill-svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg><span>Упаковка (' + (p.packCount || 1) + ' шт)</span>';
+    btnPack.className = 'pill-toggle toggle-pack' + (isPackOpen ? ' active' : '');
+    btnPack.setAttribute('aria-expanded', isPackOpen ? 'true' : 'false');
+    btnPack.setAttribute('aria-controls', packPanelId);
+    btnPack.appendChild(createSvgIcon([
+      { tag: 'path', attrs: { d: 'm7.5 4.27 9 5.15' } },
+      { tag: 'path', attrs: { d: 'M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z' } },
+      { tag: 'path', attrs: { d: 'm3.3 7 8.7 5 8.7-5' } },
+      { tag: 'path', attrs: { d: 'M12 22V12' } }
+    ]));
+    var packPillLabel = document.createElement('span');
+    packPillLabel.className = 'pack-pill-label';
+    packPillLabel.textContent = 'Упаковка (' + (p.packCount || 1) + ' шт)';
+    btnPack.appendChild(packPillLabel);
     optionsStrip.appendChild(btnPack);
 
     var btnPromo = document.createElement('button');
     btnPromo.type = 'button';
-    btnPromo.className = 'pill-toggle toggle-promo' + (p.promoType !== 'none' ? ' active' : '');
-    btnPromo.innerHTML = '<svg class="pill-svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><circle cx="7" cy="7" r="1.5"/></svg><span>Скидка/акция</span>';
+    btnPromo.className = 'pill-toggle toggle-promo' + (isPromoOpen ? ' active' : '');
+    btnPromo.setAttribute('aria-expanded', isPromoOpen ? 'true' : 'false');
+    btnPromo.setAttribute('aria-controls', promoPanelId);
+    btnPromo.appendChild(createSvgIcon([
+      { tag: 'path', attrs: { d: 'M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z' } },
+      { tag: 'circle', attrs: { cx: '7', cy: '7', r: '1.5' } }
+    ]));
+    var promoPillLabel = document.createElement('span');
+    promoPillLabel.textContent = 'Скидка/акция';
+    btnPromo.appendChild(promoPillLabel);
     optionsStrip.appendChild(btnPromo);
 
     card.appendChild(optionsStrip);
 
     // Multipack Sub-panel
     var packPanel = document.createElement('div');
-    packPanel.className = 'sub-panel multipack-panel' + (p.packCount > 1 ? ' open' : '');
+    packPanel.id = packPanelId;
+    packPanel.className = 'sub-panel multipack-panel' + (isPackOpen ? ' open' : '');
     var packLabel = document.createElement('label');
+    packLabel.htmlFor = packId;
     packLabel.textContent = 'Количество упаковок / штук в наборе:';
     packPanel.appendChild(packLabel);
 
     var packInput = document.createElement('input');
+    packInput.id = packId;
     packInput.type = 'number';
     packInput.min = '1';
     packInput.max = '100';
@@ -371,10 +443,12 @@
 
     // Promo Sub-panel
     var promoPanel = document.createElement('div');
-    promoPanel.className = 'sub-panel promo-panel' + (p.promoType !== 'none' ? ' open' : '');
+    promoPanel.id = promoPanelId;
+    promoPanel.className = 'sub-panel promo-panel' + (isPromoOpen ? ' open' : '');
 
     var promoSelect = document.createElement('select');
     promoSelect.className = 'app-select select-promo';
+    promoSelect.setAttribute('aria-label', 'Тип скидки или акции');
     PROMO_OPTIONS.forEach(function(opt) {
       var optEl = document.createElement('option');
       optEl.value = opt.key;
@@ -386,10 +460,12 @@
 
     var promoValLabel = document.createElement('label');
     promoValLabel.className = 'label-promo-val';
+    promoValLabel.htmlFor = promoId;
     promoValLabel.textContent = '';
     promoPanel.appendChild(promoValLabel);
 
     var promoValInput = document.createElement('input');
+    promoValInput.id = promoId;
     promoValInput.type = 'text';
     promoValInput.inputMode = 'decimal';
     promoValInput.className = 'app-input input-promo-val';
@@ -435,9 +511,14 @@
     var banner = document.getElementById('priceVerdictBanner');
 
     // Update individual cards
+    var cardById = {};
+    container.querySelectorAll('.product-card').forEach(function(el) {
+      cardById[el.dataset.id] = el;
+    });
+
     comparison.items.forEach(function(itemRes, idx) {
       var prod = stateRef.products[idx];
-      var card = container.querySelector('.product-card[data-id="' + prod.id + '"]');
+      var card = cardById[String(prod.id)];
       if (!card) return;
 
       var priceNum = card.querySelector('.price-num');
@@ -457,11 +538,13 @@
           bestBadge.className = 'badge-best';
           bestBadge.textContent = '✓ Выгодно';
           badgeBox.appendChild(bestBadge);
-        } else if (itemRes.diffPercent > 0 && !comparison.hasIncompatibleUnits) {
-          var worseBadge = document.createElement('div');
-          worseBadge.className = 'badge-worse';
-          worseBadge.textContent = '+' + itemRes.diffPercent + '%';
-          badgeBox.appendChild(worseBadge);
+        } else if (!itemRes.isBest && !comparison.hasIncompatibleUnits) {
+          if (itemRes.diffPercent > 0) {
+            var worseBadge = document.createElement('div');
+            worseBadge.className = 'badge-worse';
+            worseBadge.textContent = '+' + itemRes.diffPercent + '%';
+            badgeBox.appendChild(worseBadge);
+          }
 
           if (itemRes.savingPerBase > 0) {
             var savingHint = document.createElement('div');
@@ -490,6 +573,14 @@
         if (comparison.isExactTie) {
           titleEl.textContent = '🤝 Одинаково выгодно!';
           descEl.textContent = 'Все заполненные товары имеют одинаковую удельную стоимость (' + window.CalcCore.formatNum(comparison.minUnitPrice, 2) + ' ₽). Выбирайте по вкусу!';
+        } else if (comparison.bestDealIdxs.length > 1) {
+          var tiedNames = comparison.bestDealIdxs.map(function(i) {
+            var p = stateRef.products[i];
+            return p.name ? '«' + p.name + '»' : 'Товар ' + (i + 1);
+          }).join(', ');
+          var firstBestRes = comparison.items[comparison.bestDealIdxs[0]];
+          titleEl.textContent = '🏆 Одинаково выгодны: ' + tiedNames;
+          descEl.textContent = 'Минимальная цена: ' + window.CalcCore.formatNum(firstBestRes.unitPrice, 2) + ' ' + firstBestRes.displayUnit + '. Выбирайте любой из них!';
         } else if (comparison.bestDealIdxs.length > 0) {
           var bestIdx = comparison.bestDealIdxs[0];
           var bestProd = stateRef.products[bestIdx];

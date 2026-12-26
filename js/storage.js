@@ -10,6 +10,7 @@
   var MAX_ITEMS = 30;
   var MAX_NAME_LEN = 60;
   var MAX_HISTORY = 10;
+  var VALID_OPS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12'];
 
   var DEFAULT_STATE = {
     version: 2,
@@ -24,9 +25,63 @@
       v1: '',
       v2: '',
       round: 2,
-      ndsMode: 1
+      ndsMode: 1,
+      months: 12
     }
   };
+
+  function cloneDefaultState() {
+    return {
+      version: DEFAULT_STATE.version,
+      tab: DEFAULT_STATE.tab,
+      theme: DEFAULT_STATE.theme,
+      products: DEFAULT_STATE.products.map(function(p) {
+        return {
+          id: p.id,
+          name: p.name,
+          price: p.price,
+          qty: p.qty,
+          unit: p.unit,
+          packCount: p.packCount,
+          promoType: p.promoType,
+          promoVal: p.promoVal
+        };
+      }),
+      percent: {
+        op: DEFAULT_STATE.percent.op,
+        v1: DEFAULT_STATE.percent.v1,
+        v2: DEFAULT_STATE.percent.v2,
+        round: DEFAULT_STATE.percent.round,
+        ndsMode: DEFAULT_STATE.percent.ndsMode,
+        months: DEFAULT_STATE.percent.months
+      }
+    };
+  }
+
+  function sanitizeHistoryEntry(entry) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return null;
+    var opStr = String(entry.op || '');
+    if (VALID_OPS.indexOf(opStr) === -1) return null;
+    var display = typeof entry.display === 'string' ? entry.display.slice(0, 60) : '';
+    var formula = typeof entry.formula === 'string' ? entry.formula.slice(0, 180) : '';
+    if (!display && !formula) return null;
+    var clean = {
+      op: opStr,
+      display: display,
+      formula: formula,
+      v1: typeof entry.v1 === 'string' || typeof entry.v1 === 'number' ? String(entry.v1).slice(0, 20) : '',
+      v2: typeof entry.v2 === 'string' || typeof entry.v2 === 'number' ? String(entry.v2).slice(0, 20) : '',
+      timestamp: typeof entry.timestamp === 'number' && isFinite(entry.timestamp) ? entry.timestamp : 0
+    };
+    if (opStr === '9') {
+      clean.ndsMode = entry.ndsMode === 2 ? 2 : 1;
+    }
+    if (opStr === '11') {
+      var parsedM = parseInt(entry.months, 10);
+      clean.months = isNaN(parsedM) ? 12 : Math.max(1, Math.min(600, parsedM));
+    }
+    return clean;
+  }
 
   var StorageManager = {};
 
@@ -64,18 +119,20 @@
       if (legacyProductsStr) {
         var rawList = safeJsonParse(legacyProductsStr, []);
         if (Array.isArray(rawList)) {
-          products = rawList.map(function(item, idx) {
-            return {
-              id: Number.isSafeInteger(item.id) ? item.id : Date.now() + idx,
-              name: typeof item.name === 'string' ? item.name.slice(0, MAX_NAME_LEN) : '',
-              price: item.p !== undefined ? String(item.p).slice(0, 20) : '',
-              qty: item.q !== undefined ? String(item.q).slice(0, 20) : '',
-              unit: targetUnit,
-              packCount: 1,
-              promoType: 'none',
-              promoVal: ''
-            };
-          });
+          products = rawList
+            .filter(function(item) { return item && typeof item === 'object' && !Array.isArray(item); })
+            .map(function(item, idx) {
+              return {
+                id: Number.isSafeInteger(item.id) ? item.id : Date.now() + idx,
+                name: typeof item.name === 'string' ? item.name.slice(0, MAX_NAME_LEN) : '',
+                price: item.p !== undefined ? String(item.p).slice(0, 20) : '',
+                qty: item.q !== undefined ? String(item.q).slice(0, 20) : '',
+                unit: targetUnit,
+                packCount: 1,
+                promoType: 'none',
+                promoVal: ''
+              };
+            });
         }
       }
 
@@ -86,19 +143,25 @@
         ];
       }
 
+      var defaults = cloneDefaultState();
       var migrated = {
         version: 2,
         tab: legacyTab === 'percent' ? 'percent' : 'price',
         theme: 'dark',
         products: products.slice(0, MAX_ITEMS),
-        percent: DEFAULT_STATE.percent
+        percent: defaults.percent
       };
 
       StorageManager.saveState(migrated);
+      try {
+        localStorage.removeItem('activeTab');
+        localStorage.removeItem('priceMode');
+        localStorage.removeItem('priceProducts');
+      } catch (cleanupErr) {}
       return migrated;
     } catch (e) {
       console.warn('[Storage] Migration failed', e);
-      return DEFAULT_STATE;
+      return cloneDefaultState();
     }
   }
 
@@ -106,36 +169,45 @@
    * Validates & sanitizes incoming state object
    */
   function validateState(state) {
-    if (!state || typeof state !== 'object') return DEFAULT_STATE;
+    if (!state || typeof state !== 'object') return cloneDefaultState();
 
+    var defaults = cloneDefaultState();
     var validTab = state.tab === 'percent' ? 'percent' : 'price';
     var validTheme = ['dark', 'light', 'indigo', 'auto'].indexOf(state.theme) !== -1 ? state.theme : 'dark';
 
-    var rawProds = Array.isArray(state.products) ? state.products : DEFAULT_STATE.products;
-    var validProds = rawProds.slice(0, MAX_ITEMS).map(function(p, i) {
-      return {
-        id: Number.isSafeInteger(p.id) ? p.id : Date.now() + i,
-        name: typeof p.name === 'string' ? p.name.trim().slice(0, MAX_NAME_LEN) : '',
-        price: typeof p.price === 'string' || typeof p.price === 'number' ? String(p.price).slice(0, 20) : '',
-        qty: typeof p.qty === 'string' || typeof p.qty === 'number' ? String(p.qty).slice(0, 20) : '',
-        unit: ['g', 'kg', 'ml', 'l', 'unit', 'pack'].indexOf(p.unit) !== -1 ? p.unit : 'kg',
-        packCount: Math.max(1, Math.min(100, parseInt(p.packCount, 10) || 1)),
-        promoType: ['none', 'percent', 'card', 'two_for_one', 'three_for_two'].indexOf(p.promoType) !== -1 ? p.promoType : 'none',
-        promoVal: typeof p.promoVal === 'string' || typeof p.promoVal === 'number' ? String(p.promoVal).slice(0, 20) : ''
-      };
-    });
+    var rawProds = Array.isArray(state.products) ? state.products : defaults.products;
+    var validProds = rawProds
+      .filter(function(p) { return p && typeof p === 'object' && !Array.isArray(p); })
+      .slice(0, MAX_ITEMS)
+      .map(function(p, i) {
+        var pack = parseInt(p.packCount, 10);
+        return {
+          id: Number.isSafeInteger(p.id) ? p.id : Date.now() + i,
+          name: typeof p.name === 'string' ? p.name.trim().slice(0, MAX_NAME_LEN) : '',
+          price: typeof p.price === 'string' || typeof p.price === 'number' ? String(p.price).slice(0, 20) : '',
+          qty: typeof p.qty === 'string' || typeof p.qty === 'number' ? String(p.qty).slice(0, 20) : '',
+          unit: ['g', 'kg', 'ml', 'l', 'unit', 'pack'].indexOf(p.unit) !== -1 ? p.unit : 'kg',
+          packCount: isNaN(pack) ? 1 : Math.max(1, Math.min(100, pack)),
+          promoType: ['none', 'percent', 'card', 'two_for_one', 'three_for_two'].indexOf(p.promoType) !== -1 ? p.promoType : 'none',
+          promoVal: typeof p.promoVal === 'string' || typeof p.promoVal === 'number' ? String(p.promoVal).slice(0, 20) : ''
+        };
+      });
 
     if (validProds.length < 2) {
-      validProds = DEFAULT_STATE.products;
+      validProds = defaults.products;
     }
 
-    var rawPct = state.percent || {};
+    var rawPct = (state.percent && typeof state.percent === 'object') ? state.percent : {};
+    var rawOp = String(rawPct.op || '1');
+    var parsedRound = parseInt(rawPct.round, 10);
+    var parsedMonths = parseInt(rawPct.months, 10);
     var validPct = {
-      op: String(rawPct.op || '1'),
+      op: VALID_OPS.indexOf(rawOp) !== -1 ? rawOp : '1',
       v1: typeof rawPct.v1 === 'string' ? rawPct.v1.slice(0, 20) : '',
       v2: typeof rawPct.v2 === 'string' ? rawPct.v2.slice(0, 20) : '',
-      round: Math.max(0, Math.min(4, parseInt(rawPct.round, 10) || 2)),
-      ndsMode: rawPct.ndsMode === 2 ? 2 : 1
+      round: isNaN(parsedRound) ? 2 : Math.max(0, Math.min(4, parsedRound)),
+      ndsMode: rawPct.ndsMode === 2 ? 2 : 1,
+      months: isNaN(parsedMonths) ? 12 : Math.max(1, Math.min(600, parsedMonths))
     };
 
     return {
@@ -157,11 +229,11 @@
         return migrateFromV1();
       }
       var parsed = safeJsonParse(raw, null);
-      if (!parsed) return DEFAULT_STATE;
+      if (!parsed) return cloneDefaultState();
       return validateState(parsed);
     } catch (e) {
       console.error('[Storage] Error loading state', e);
-      return DEFAULT_STATE;
+      return cloneDefaultState();
     }
   };
 
@@ -193,12 +265,28 @@
    */
   StorageManager.addHistory = function(entry) {
     try {
-      var raw = localStorage.getItem(HISTORY_KEY);
-      var history = safeJsonParse(raw, []);
-      if (!Array.isArray(history)) history = [];
+      var cleanEntry = sanitizeHistoryEntry(entry);
+      if (!cleanEntry) return;
 
-      entry.timestamp = Date.now();
-      history.unshift(entry);
+      var history = StorageManager.getHistory();
+
+      if (history.length > 0) {
+        var top = history[0];
+        if (
+          top &&
+          top.op === cleanEntry.op &&
+          top.v1 === cleanEntry.v1 &&
+          top.v2 === cleanEntry.v2 &&
+          top.display === cleanEntry.display &&
+          top.ndsMode === cleanEntry.ndsMode &&
+          top.months === cleanEntry.months
+        ) {
+          return;
+        }
+      }
+
+      cleanEntry.timestamp = Date.now();
+      history.unshift(cleanEntry);
       if (history.length > MAX_HISTORY) {
         history = history.slice(0, MAX_HISTORY);
       }
@@ -209,13 +297,19 @@
   };
 
   /**
-   * Retrieves calculation history
+   * Retrieves sanitized calculation history
    */
   StorageManager.getHistory = function() {
     try {
       var raw = localStorage.getItem(HISTORY_KEY);
       var history = safeJsonParse(raw, []);
-      return Array.isArray(history) ? history : [];
+      if (!Array.isArray(history)) return [];
+      var cleaned = [];
+      for (var i = 0; i < history.length && cleaned.length < MAX_HISTORY; i++) {
+        var item = sanitizeHistoryEntry(history[i]);
+        if (item) cleaned.push(item);
+      }
+      return cleaned;
     } catch (e) {
       return [];
     }

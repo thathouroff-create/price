@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; manifest-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none';">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; manifest-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none';">
     <meta name="theme-color" content="#0a0e17">
     <meta name="color-scheme" content="dark light">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -18,12 +18,12 @@
 <body>
     <div class="app-container">
         <!-- PWA Install Banner -->
-        <aside id="pwaInstallBanner" class="pwa-install-banner" style="display: none;" aria-label="Предложение установки">
+        <aside id="pwaInstallBanner" class="pwa-install-banner is-hidden" aria-label="Предложение установки">
             <div class="pwa-install-info">
                 <img src="./icons/icon.svg" alt="" class="pwa-install-icon" width="32" height="32">
                 <div class="pwa-install-text">
                     <strong class="pwa-install-title">Установить Calc+</strong>
-                    <span class="pwa-install-desc">Быстрый запуск с экрана и работа без интернета</span>
+                    <span class="pwa-install-desc">Запуск с экрана и работа офлайн</span>
                 </div>
             </div>
             <div class="pwa-install-actions">
@@ -39,7 +39,7 @@
                 <h1 class="brand-name">Calc+</h1>
             </div>
             <div class="header-actions">
-                <button type="button" id="installAppBtn" class="theme-btn install-btn" aria-label="Установить приложение" style="display: none;">
+                <button type="button" id="installAppBtn" class="theme-btn install-btn is-hidden" aria-label="Установить приложение">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
                         <polyline points="7 10 12 15 17 10"/>
@@ -87,7 +87,7 @@
     <!-- Global Toast Notification -->
     <div id="globalToast" class="toast-msg" role="status" aria-live="polite">
         <span class="toast-text"></span>
-        <button type="button" class="toast-action-btn" style="display: none;"></button>
+        <button type="button" class="toast-action-btn is-hidden"></button>
     </div>
 
     <!-- Application Scripts -->

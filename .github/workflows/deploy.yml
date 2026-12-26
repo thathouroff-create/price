@@ -27,7 +27,6 @@ jobs:
           cp -r css/* .dist/css/
           cp -r js/* .dist/js/
           cp -r icons/* .dist/icons/
-          [ -f icon.png ] && cp icon.png .dist/
 
       - name: Deploy to GitHub Pages
         uses: JamesIves/github-pages-deploy-action@v4

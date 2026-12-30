@@ -8,8 +8,9 @@
   <h1>Running CalcCore Test Suite...</h1>
   <div id="output"></div>
 
-  <!-- Load production CalcCore engine directly -->
+  <!-- Load production CalcCore & StorageManager directly -->
   <script src="../js/calc-core.js"></script>
+  <script src="../js/storage.js"></script>
   <script>
     (function() {
       var passed = 0;
@@ -598,6 +599,278 @@
       }
 
       assert('property checks count >= 200', propCount >= 200, 'count=' + propCount);
+
+      /* ====================================================================
+       * 11. v2.5.0 Op 9 (VAT / НДС): rates 22/20/10/7/5, opt3 fallback = 20%, invalid
+       * ==================================================================== */
+      var vatRates = [22, 20, 10, 7, 5];
+      vatRates.forEach(function(rate) {
+        var extNum = C.calcPercent('9', '122', '1', 2, rate);
+        var expExt = 122 - 122 / (1 + rate / 100);
+        assert('op9 extract rate=' + rate + ' (num opt3) valid', !extNum.error);
+        assertNear('op9 extract rate=' + rate + ' exact', extNum.res, expExt, 1e-12);
+        assertEq('op9 extract rate=' + rate + ' vatRate prop', extNum.vatRate, rate);
+        assert('op9 extract rate=' + rate + ' formula has rate', extNum.formula.indexOf('НДС ' + rate + '%') !== -1);
+
+        var addObj = C.calcPercent('9', '100', '2', 2, { vatRate: rate });
+        assert('op9 add rate=' + rate + ' (obj opt3) valid', !addObj.error);
+        assertNear('op9 add rate=' + rate + ' exact', addObj.res, 100 * (1 + rate / 100), 1e-12);
+        assertEq('op9 add rate=' + rate + ' vatRate prop', addObj.vatRate, rate);
+      });
+
+      // Backward compatibility when opt3 is omitted / null / '' / {} -> 20%
+      assertNear('op9 omitted opt3 defaults to 20% (extract)', C.calcPercent('9', '120', '1', 2).res, 20, 1e-12);
+      assertNear('op9 omitted opt3 defaults to 20% (add)', C.calcPercent('9', '100', '2', 2).res, 120, 1e-12);
+      assertEq('op9 null opt3 defaults to 20%', C.calcPercent('9', '120', '1', 2, null).vatRate, 20);
+      assertEq('op9 empty string opt3 defaults to 20%', C.calcPercent('9', '120', '1', 2, '').vatRate, 20);
+      assertEq('op9 empty obj opt3 defaults to 20%', C.calcPercent('9', '120', '1', 2, {}).vatRate, 20);
+
+      // Invalid VAT rates rejected
+      [0, -5, 101, 100.01, 'abc', NaN, Infinity, -Infinity, '"><img src=x onerror=alert(1)>'].forEach(function(badRate) {
+        var r = C.calcPercent('9', '100', '1', 2, badRate);
+        assert('op9 rejects invalid vatRate=' + String(badRate), !!r.error, 'got res=' + r.res);
+        var rObj = C.calcPercent('9', '100', '2', 2, { vatRate: badRate });
+        assert('op9 rejects invalid {vatRate:' + String(badRate) + '}', !!rObj.error);
+      });
+
+      /* ====================================================================
+       * 12. v2.5.0 Op 11 (Deposit Pro): monthly, yearly, simple, effectiveRate, Russian commas
+       * ==================================================================== */
+      var depMonthly = C.calcPercent('11', '1000', '12', 2, { months: 12, compMode: 'monthly' });
+      assert('op11 monthly valid', !depMonthly.error);
+      assertNear('op11 monthly total', depMonthly.res, 1000 * Math.pow(1.01, 12), 1e-12);
+      assertNear('op11 monthly effectiveRate', depMonthly.effectiveRate, (Math.pow(1.01, 12) - 1) * 100, 1e-12);
+      assertEq('op11 monthly compMode', depMonthly.compMode, 'monthly');
+      assert('op11 monthly formula has Russian comma in eff rate', depMonthly.formula.indexOf('12,68%') !== -1, depMonthly.formula);
+      assert('op11 monthly step has Russian comma', depMonthly.step.indexOf('12,68%') !== -1, depMonthly.step);
+
+      var depYearly = C.calcPercent('11', '1000', '12,5', 2, { months: 12, compMode: 'yearly' });
+      assert('op11 yearly valid', !depYearly.error);
+      assertNear('op11 yearly 12m total = 1125', depYearly.res, 1125, 1e-12);
+      assertNear('op11 yearly effectiveRate = 12.5', depYearly.effectiveRate, 12.5, 1e-12);
+      assertEq('op11 yearly compMode', depYearly.compMode, 'yearly');
+      assert('op11 yearly formula has comma 12,5%', depYearly.formula.indexOf('12,5%') !== -1, depYearly.formula);
+      assert('op11 yearly step has comma 12,5%', depYearly.step.indexOf('12,5%') !== -1, depYearly.step);
+
+      var depYearly6m = C.calcPercent('11', '1000', '21', 2, { months: 6, compMode: 'yearly' });
+      assertNear('op11 yearly 6m = 1000 * sqrt(1.21) = 1100', depYearly6m.res, 1100, 1e-12);
+
+      var depSimple = C.calcPercent('11', '1000', '12', 2, { months: 6, compMode: 'simple' });
+      assert('op11 simple valid', !depSimple.error);
+      assertNear('op11 simple 6m total = 1060', depSimple.res, 1060, 1e-12);
+      assertNear('op11 simple 6m effectiveRate = 12.36', depSimple.effectiveRate, (Math.pow(1.06, 2) - 1) * 100, 1e-12);
+      assertEq('op11 simple compMode', depSimple.compMode, 'simple');
+      assert('op11 simple formula has Russian comma 12,36%', depSimple.formula.indexOf('12,36%') !== -1, depSimple.formula);
+      assert('op11 simple step has Простые проценты', depSimple.step.indexOf('Простые проценты') !== -1);
+
+      // Invalid months (0, negative, fractional, >600, non-numeric) & invalid compMode
+      [0, -3, 1.5, 601, 'abc', NaN, Infinity].forEach(function(badM) {
+        var rM = C.calcPercent('11', '1000', '12', 2, { months: badM, compMode: 'monthly' });
+        assert('op11 rejects invalid months=' + String(badM), !!rM.error);
+      });
+      assert('op11 rejects invalid compMode="daily"', !!C.calcPercent('11', '1000', '12', 2, { months: 12, compMode: 'daily' }).error);
+      assert('op11 yearly rejects rate <= -100', !!C.calcPercent('11', '1000', '-100', 2, { months: 12, compMode: 'yearly' }).error);
+
+      /* ====================================================================
+       * 13. v2.5.0 CalcCore.calcTargetSavings
+       * ==================================================================== */
+      // Mixed compatible units g / kg, target in g and kg
+      var compMixedWeight = C.compareProducts([
+        { name: 'Малый', price: '90', qty: '450', unit: 'g' },    // 200 ₽/кг
+        { name: 'Большой', price: '160', qty: '1', unit: 'kg' }   // 160 ₽/кг (best)
+      ]);
+      var savKg = C.calcTargetSavings(compMixedWeight, '2,5', 'kg');
+      assert('calcTargetSavings valid for mixed g/kg', savKg.valid === true);
+      assertEq('calcTargetSavings bestTitle', savKg.bestTitle, 'Большой');
+      assertEq('calcTargetSavings bestTotal 2.5kg @ 160 = 400', savKg.bestTotal, 400);
+      assertEq('calcTargetSavings savingTotal 2.5kg*(200-160) = 100', savKg.savingTotal, 100);
+      assertEq('calcTargetSavings unitLabel = кг', savKg.unitLabel, 'кг');
+
+      var savG = C.calcTargetSavings(compMixedWeight, '500', 'г');
+      assert('calcTargetSavings valid with Russian unit alias "г"', savG.valid === true && savG.unitKey === 'g');
+      assertEq('calcTargetSavings 500g bestTotal = 80', savG.bestTotal, 80);
+      assertEq('calcTargetSavings 500g savingTotal = 20', savG.savingTotal, 20);
+
+      // Mixed compatible volume ml / l
+      var compMixedVol = C.compareProducts([
+        { name: 'Бутылка', price: '60', qty: '500', unit: 'ml' }, // 120 ₽/л
+        { name: 'Канистра', price: '200', qty: '2', unit: 'l' }   // 100 ₽/л
+      ]);
+      var savL = C.calcTargetSavings(compMixedVol, '3', 'l');
+      assert('calcTargetSavings valid for mixed ml/l', savL.valid === true && savL.bestTotal === 300 && savL.savingTotal === 60);
+
+      // Exact tie -> savingTotal === 0
+      var compTieSav = C.compareProducts([
+        { price: '100', qty: '1', unit: 'kg' },
+        { price: '50', qty: '500', unit: 'g' }
+      ]);
+      var savTie = C.calcTargetSavings(compTieSav, '2', 'kg');
+      assert('calcTargetSavings tie is valid', savTie.valid === true);
+      assertEq('calcTargetSavings tie isTie === true', savTie.isTie, true);
+      assertEq('calcTargetSavings tie savingTotal === 0', savTie.savingTotal, 0);
+
+      // Incompatible target unit & incompatible comparison
+      assert('calcTargetSavings rejects incompatible target unit (l for weight)', C.calcTargetSavings(compMixedWeight, '2', 'l').valid === false);
+      assert('calcTargetSavings rejects unknown target unit', C.calcTargetSavings(compMixedWeight, '2', 'gallon').valid === false);
+      assert('calcTargetSavings rejects incompatible comparison', C.calcTargetSavings(incGVsmL, '2', 'kg').valid === false);
+      assert('calcTargetSavings rejects single valid item', C.calcTargetSavings(C.compareProducts([{ price: '100', qty: '1', unit: 'kg' }]), '2', 'kg').valid === false);
+
+      // Invalid targetQty (0, -1, 'abc', null, undefined, XSS)
+      ['0', '-1', 'abc', '', null, undefined, '"><img src=x onerror=alert(1)>'].forEach(function(badQty) {
+        assert('calcTargetSavings rejects targetQty=' + String(badQty), C.calcTargetSavings(compMixedWeight, badQty, 'kg').valid === false);
+      });
+      assert('calcTargetSavings rejects overflow targetQty 1e308', C.calcTargetSavings(compMixedWeight, '1e308', 'kg').valid === false);
+
+      /* ====================================================================
+       * 14. Boundary & XSS Inputs in parseNum / calcPercent / calcItemUnitPrice
+       * ==================================================================== */
+      assert('parseNum("-0") === 0 and not -0', C.parseNum('-0') === 0 && !Object.is(C.parseNum('-0'), -0));
+      assert('parseNum(null) is NaN', isNaN(C.parseNum(null)));
+      assert('parseNum(undefined) is NaN', isNaN(C.parseNum(undefined)));
+      assertEq('parseNum("1e12") === 1e12', C.parseNum('1e12'), 1e12);
+      assertEq('parseNum("1e-9") === 1e-9', C.parseNum('1e-9'), 1e-9);
+      assert('parseNum rejects XSS payload', isNaN(C.parseNum('"><img src=x onerror=alert(1)>')));
+      assert('parseNum rejects javascript: URL', isNaN(C.parseNum('javascript:alert(1)')));
+      assert('calcPercent rejects XSS payload', !!C.calcPercent('1', '"><img src=x onerror=alert(1)>', '100').error);
+      var xssNameItem = C.calcItemUnitPrice({ name: '"><img src=x onerror=alert(1)>', price: '100', qty: '1', unit: 'kg' });
+      assert('calcItemUnitPrice keeps name as raw string without executing', xssNameItem.valid && xssNameItem.name === '"><img src=x onerror=alert(1)>');
+
+      /* ====================================================================
+       * 15. StorageManager v2.5.0 Validation, Corrupted Storage & migrateFromV1()
+       * ==================================================================== */
+      var S = window.StorageManager;
+      assert('StorageManager loaded', !!S);
+      if (S) {
+        var backupKeys = ['price.v2.state', 'price.v2.history', 'activeTab', 'priceMode', 'priceProducts'];
+        var backupStorage = {};
+        backupKeys.forEach(function(k) {
+          try { backupStorage[k] = localStorage.getItem(k); } catch (e) { backupStorage[k] = null; }
+        });
+
+        try {
+          // Helper to clear test keys
+          function clearAllTestStorage() {
+            backupKeys.forEach(function(k) {
+              try { localStorage.removeItem(k); } catch (e) {}
+            });
+          }
+
+          clearAllTestStorage();
+
+          // Corrupted JSON recovery
+          localStorage.setItem('price.v2.state', '{corrupted_json!!!');
+          var recCorrupt = S.loadState();
+          assertEq('Storage recovers default tab on corrupt JSON', recCorrupt.tab, 'price');
+          assertEq('Storage recovers default ndsRate=22', recCorrupt.percent.ndsRate, 22);
+          assertEq('Storage recovers default compMode=monthly', recCorrupt.percent.compMode, 'monthly');
+          assertEq('Storage recovers default recentOps=[]', recCorrupt.percent.recentOps.length, 0);
+
+          // Invalid v2.5.0 fields & XSS payload sanitization
+          localStorage.setItem('price.v2.state', JSON.stringify({
+            tab: 'evil',
+            theme: 'hacked',
+            priceTargetQty: 12345,
+            products: [
+              { id: 'bad_id', name: '  "><img src=x onerror=alert(1)>  ', price: '100', qty: '1', unit: 'evil', packCount: 999, promoType: 'evil' }
+            ],
+            percent: {
+              op: '99',
+              round: 99,
+              ndsMode: 9,
+              ndsRate: 15,
+              months: 9999,
+              compMode: 'hourly',
+              recentOps: ['9', '99', '11', '9', '3', '4']
+            }
+          }));
+          var san = S.loadState();
+          assertEq('Storage rejects invalid tab -> price', san.tab, 'price');
+          assertEq('Storage rejects invalid theme -> dark', san.theme, 'dark');
+          assertEq('Storage converts numeric priceTargetQty -> string', san.priceTargetQty, '12345');
+          assertEq('Storage resets <2 products to 2 defaults', san.products.length, 2);
+          assertEq('Storage rejects invalid op -> 1', san.percent.op, '1');
+          assertEq('Storage clamps round -> 4', san.percent.round, 4);
+          assertEq('Storage rejects invalid ndsMode -> 1', san.percent.ndsMode, 1);
+          assertEq('Storage rejects invalid ndsRate=15 -> 22', san.percent.ndsRate, 22);
+          assertEq('Storage clamps months -> 600', san.percent.months, 600);
+          assertEq('Storage rejects invalid compMode=hourly -> monthly', san.percent.compMode, 'monthly');
+          assertEq('Storage sanitizes recentOps (dedup, valid only, max 3)', JSON.stringify(san.percent.recentOps), JSON.stringify(['9', '11', '3']));
+
+          // Valid v2.5.0 fields roundtrip + XSS in product name truncated <=60
+          var longXssName = '"><img src=x onerror=alert(1)>' + new Array(50).join('A');
+          var validSave = S.saveState({
+            version: 2,
+            tab: 'percent',
+            theme: 'indigo',
+            priceTargetQty: '3,5',
+            products: [
+              { id: 101, name: longXssName, price: '99', qty: '1', unit: 'kg', packCount: 2, promoType: 'percent', promoVal: '10' },
+              { id: 102, name: 'Молоко', price: '80', qty: '900', unit: 'ml', packCount: 1, promoType: 'none', promoVal: '' }
+            ],
+            percent: {
+              op: '9',
+              v1: '1000',
+              v2: '',
+              round: 2,
+              ndsMode: 2,
+              ndsRate: 10,
+              months: 24,
+              compMode: 'yearly',
+              recentOps: ['9', '11', '1']
+            }
+          });
+          assertEq('Storage saveState returns true', validSave, true);
+          var loaded = S.loadState();
+          assertEq('Storage roundtrip priceTargetQty', loaded.priceTargetQty, '3,5');
+          assertEq('Storage roundtrip ndsRate=10', loaded.percent.ndsRate, 10);
+          assertEq('Storage roundtrip compMode=yearly', loaded.percent.compMode, 'yearly');
+          assertEq('Storage roundtrip recentOps', JSON.stringify(loaded.percent.recentOps), JSON.stringify(['9', '11', '1']));
+          assert('Storage truncates name <= 60 chars', loaded.products[0].name.length === 60);
+
+          // migrateFromV1(): does NOT remove v1 keys when saveState returns false
+          clearAllTestStorage();
+          localStorage.setItem('activeTab', 'percent');
+          localStorage.setItem('priceMode', 'liter');
+          localStorage.setItem('priceProducts', JSON.stringify([{ id: 1, name: 'Сок', p: '120', q: '1' }, { id: 2, name: 'Вода', p: '50', q: '1' }]));
+
+          var origSaveState = S.saveState;
+          try {
+            S.saveState = function() { return false; };
+            var migFail = S.loadState();
+            assertEq('migrateFromV1 returns migrated data even if save fails', migFail.tab, 'percent');
+            assertEq('migrateFromV1 maps liter -> l', migFail.products[0].unit, 'l');
+            assert('migrateFromV1 KEEPS activeTab when saveState=false', localStorage.getItem('activeTab') === 'percent');
+            assert('migrateFromV1 KEEPS priceMode when saveState=false', localStorage.getItem('priceMode') === 'liter');
+            assert('migrateFromV1 KEEPS priceProducts when saveState=false', localStorage.getItem('priceProducts') !== null);
+          } finally {
+            S.saveState = origSaveState;
+          }
+
+          // migrateFromV1(): removes v1 keys when saveState returns true
+          var migOk = S.loadState();
+          assertEq('migrateFromV1 succeeds with real saveState', migOk.tab, 'percent');
+          assertEq('migrateFromV1 removes activeTab on saveState=true', localStorage.getItem('activeTab'), null);
+          assertEq('migrateFromV1 removes priceMode on saveState=true', localStorage.getItem('priceMode'), null);
+          assertEq('migrateFromV1 removes priceProducts on saveState=true', localStorage.getItem('priceProducts'), null);
+          assert('migrateFromV1 writes price.v2.state', localStorage.getItem('price.v2.state') !== null);
+
+          // History sanitization with Op 9 & Op 11
+          S.clearHistory();
+          S.addHistory({ op: '9', display: '100 ₽', formula: 'НДС 10%', v1: '1100', v2: '1', ndsMode: 1, ndsRate: 10 });
+          S.addHistory({ op: '11', display: '1 125 ₽', formula: 'Эфф. ставка: 12,5%', v1: '1000', v2: '12,5', months: 12, compMode: 'yearly' });
+          var hist = S.getHistory();
+          assertEq('Storage history saved 2 entries', hist.length, 2);
+          assertEq('Storage history top entry is op11 yearly', hist[0].op === '11' && hist[0].compMode === 'yearly', true);
+          assertEq('Storage history second entry is op9 ndsRate=10', hist[1].op === '9' && hist[1].ndsRate === 10, true);
+        } finally {
+          backupKeys.forEach(function(k) {
+            try {
+              if (backupStorage[k] === null) localStorage.removeItem(k);
+              else localStorage.setItem(k, backupStorage[k]);
+            } catch (e) {}
+          });
+        }
+      }
 
       /* Print results */
       var outPre = document.createElement('pre');

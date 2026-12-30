@@ -1,6 +1,7 @@
 /**
- * Price Calculator UI Controller
- * Zero-innerHTML interpolation with user data. Safe DOM building, event delegation.
+ * Price Calculator UI Controller (Calc+ v2.5.0)
+ * Zero-innerHTML interpolation, targeted DOM updates preserving focus & accordions,
+ * sort by best deal, target volume savings, quick qty presets, promo warnings, and Web Share.
  */
 (function(root) {
   'use strict';
@@ -10,6 +11,10 @@
   var container = null;
   var stateRef = null;
   var onStateChange = null;
+  var sortByBest = false;
+  var targetUnitKey = '';
+  var lastComparison = null;
+  var localToastTimer = null;
 
   var UNITS = [
     { key: 'kg', label: 'кг' },
@@ -27,26 +32,45 @@
     { key: 'three_for_two', label: '3 по цене 2' }
   ];
 
+  var QTY_PRESETS_BY_UNIT = {
+    'g':    ['100', '250', '500', '1000'],
+    'ml':   ['100', '250', '500', '1000'],
+    'kg':   ['0.5', '1', '1.5', '2'],
+    'l':    ['0.5', '1', '1.5', '2'],
+    'unit': ['1', '2', '5', '10'],
+    'pack': ['1', '2', '5', '10']
+  };
+
   UiPrice.init = function(mountEl, state, onChangeCallback) {
     container = mountEl;
     stateRef = state;
     onStateChange = onChangeCallback;
+    if (typeof stateRef.priceTargetQty !== 'string') {
+      stateRef.priceTargetQty = '';
+    }
 
-    // Delegate events
     container.addEventListener('input', handleInput);
     container.addEventListener('change', handleChange);
     container.addEventListener('click', handleClick);
+    container.addEventListener('focusout', handleFocusOut);
 
     UiPrice.render();
   };
 
   UiPrice.updateState = function(newState) {
     stateRef = newState;
+    if (typeof stateRef.priceTargetQty !== 'string') {
+      stateRef.priceTargetQty = '';
+    }
     UiPrice.render();
   };
 
   function triggerHaptic(pattern) {
-    if (navigator.vibrate) {
+    if (root.App && typeof root.App.triggerHaptic === 'function') {
+      root.App.triggerHaptic(pattern);
+      return;
+    }
+    if (typeof navigator !== 'undefined' && navigator.vibrate) {
       try { navigator.vibrate(pattern); } catch (e) {}
     }
   }
@@ -76,6 +100,14 @@
 
   function handleInput(e) {
     var target = e.target;
+
+    if (target.id === 'priceTargetQty') {
+      stateRef.priceTargetQty = target.value.slice(0, 20);
+      notifyChange();
+      updateTargetSavings(lastComparison);
+      return;
+    }
+
     var card = target.closest('.product-card');
     if (!card) return;
     var id = parseInt(card.dataset.id, 10);
@@ -108,6 +140,14 @@
 
   function handleChange(e) {
     var target = e.target;
+
+    if (target.id === 'priceTargetUnit') {
+      targetUnitKey = target.value;
+      triggerHaptic(10);
+      updateTargetSavings(lastComparison);
+      return;
+    }
+
     var card = target.closest('.product-card');
     if (!card) return;
     var id = parseInt(card.dataset.id, 10);
@@ -117,6 +157,7 @@
     if (target.classList.contains('select-unit')) {
       item.unit = target.value;
       triggerHaptic(10);
+      populateQtyPresets(card.querySelector('.qty-presets'), item.unit);
     } else if (target.classList.contains('select-promo')) {
       item.promoType = target.value;
       triggerHaptic(10);
@@ -127,8 +168,36 @@
     UiPrice.recalculate();
   }
 
+  function handleFocusOut() {
+    if (!sortByBest) return;
+    setTimeout(function() {
+      var list = document.getElementById('productsListContainer');
+      if (list && !list.contains(document.activeElement)) {
+        applyCardSort(lastComparison);
+      }
+    }, 0);
+  }
+
   function handleClick(e) {
     var target = e.target;
+
+    // Qty quick preset inside card
+    var presetBtn = target.closest('.qty-preset-btn');
+    if (presetBtn) {
+      var presetCard = presetBtn.closest('.product-card');
+      if (!presetCard) return;
+      var presetId = parseInt(presetCard.dataset.id, 10);
+      var presetItem = stateRef.products.find(function(p) { return p.id === presetId; });
+      if (!presetItem) return;
+      var val = presetBtn.dataset.qtyPreset || '';
+      presetItem.qty = val;
+      var qtyInput = presetCard.querySelector('.input-qty');
+      if (qtyInput) qtyInput.value = val;
+      triggerHaptic(10);
+      notifyChange();
+      UiPrice.recalculate();
+      return;
+    }
 
     // Delete product
     var delBtn = target.closest('.delete-card-btn');
@@ -190,6 +259,20 @@
     }
   }
 
+  function populateQtyPresets(stripEl, unitKey) {
+    if (!stripEl) return;
+    stripEl.textContent = '';
+    var list = QTY_PRESETS_BY_UNIT[unitKey] || QTY_PRESETS_BY_UNIT['unit'];
+    list.forEach(function(rawVal) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'qty-preset-btn';
+      btn.dataset.qtyPreset = rawVal;
+      btn.textContent = rawVal.replace('.', ',');
+      stripEl.appendChild(btn);
+    });
+  }
+
   function notifyChange() {
     if (typeof onStateChange === 'function') {
       onStateChange(stateRef);
@@ -221,6 +304,7 @@
   UiPrice.clearAll = function() {
     triggerHaptic([20, 50, 20]);
     var defaultUnit = stateRef.products.length > 0 ? stateRef.products[0].unit : 'kg';
+    stateRef.priceTargetQty = '';
     stateRef.products = [
       { id: Date.now(), name: '', price: '', qty: '', unit: defaultUnit, packCount: 1, promoType: 'none', promoVal: '' },
       { id: Date.now() + 1, name: '', price: '', qty: '', unit: defaultUnit, packCount: 1, promoType: 'none', promoVal: '' }
@@ -247,6 +331,37 @@
     verdictBanner.appendChild(verdictDesc);
     container.appendChild(verdictBanner);
 
+    // Top Action Toolbar: Sort + Share
+    var toolbar = document.createElement('div');
+    toolbar.className = 'price-toolbar';
+
+    var sortBtn = document.createElement('button');
+    sortBtn.type = 'button';
+    sortBtn.id = 'priceSortBtn';
+    sortBtn.className = 'price-tool-btn' + (sortByBest ? ' active' : '');
+    sortBtn.setAttribute('aria-pressed', sortByBest ? 'true' : 'false');
+    sortBtn.textContent = sortByBest ? '↕ Выгоднее сверху' : '↕ По порядку';
+    sortBtn.addEventListener('click', function() {
+      sortByBest = !sortByBest;
+      sortBtn.classList.toggle('active', sortByBest);
+      sortBtn.setAttribute('aria-pressed', sortByBest ? 'true' : 'false');
+      sortBtn.textContent = sortByBest ? '↕ Выгоднее сверху' : '↕ По порядку';
+      triggerHaptic(10);
+      applyCardSort(lastComparison);
+    });
+    toolbar.appendChild(sortBtn);
+
+    var shareBtn = document.createElement('button');
+    shareBtn.type = 'button';
+    shareBtn.id = 'priceShareBtn';
+    shareBtn.className = 'price-tool-btn';
+    shareBtn.setAttribute('aria-label', 'Поделиться сравнением цен');
+    shareBtn.textContent = '📤 Поделиться';
+    shareBtn.addEventListener('click', shareComparison);
+    toolbar.appendChild(shareBtn);
+
+    container.appendChild(toolbar);
+
     // Products List
     var list = document.createElement('div');
     list.className = 'products-list';
@@ -258,6 +373,57 @@
     });
 
     container.appendChild(list);
+
+    // Target Volume Savings Card
+    var targetBox = document.createElement('div');
+    targetBox.className = 'bento-card price-target-card';
+    targetBox.id = 'priceTargetCard';
+
+    var targetRow = document.createElement('div');
+    targetRow.className = 'price-target-row';
+
+    var targetLabel = document.createElement('label');
+    targetLabel.className = 'price-target-label';
+    targetLabel.htmlFor = 'priceTargetQty';
+    targetLabel.textContent = 'Сколько купить:';
+    targetRow.appendChild(targetLabel);
+
+    var targetControls = document.createElement('div');
+    targetControls.className = 'price-target-controls';
+
+    var targetInput = document.createElement('input');
+    targetInput.type = 'text';
+    targetInput.inputMode = 'decimal';
+    targetInput.id = 'priceTargetQty';
+    targetInput.className = 'app-input price-target-input';
+    targetInput.value = stateRef.priceTargetQty || '';
+    targetInput.placeholder = 'Напр. 2';
+    targetInput.setAttribute('aria-label', 'Целевой объём или количество');
+    targetControls.appendChild(targetInput);
+
+    var targetUnitSelect = document.createElement('select');
+    targetUnitSelect.id = 'priceTargetUnit';
+    targetUnitSelect.className = 'app-select price-target-unit';
+    targetUnitSelect.setAttribute('aria-label', 'Единица целевого объёма');
+    UNITS.forEach(function(u) {
+      var uOpt = document.createElement('option');
+      uOpt.value = u.key;
+      uOpt.textContent = u.label;
+      targetUnitSelect.appendChild(uOpt);
+    });
+    targetControls.appendChild(targetUnitSelect);
+
+    targetRow.appendChild(targetControls);
+    targetBox.appendChild(targetRow);
+
+    var targetSavings = document.createElement('div');
+    targetSavings.id = 'priceTargetSavings';
+    targetSavings.className = 'price-target-savings is-hidden';
+    targetSavings.setAttribute('role', 'status');
+    targetSavings.setAttribute('aria-live', 'polite');
+    targetBox.appendChild(targetSavings);
+
+    container.appendChild(targetBox);
 
     // Buttons
     var actionsRow = document.createElement('div');
@@ -313,7 +479,6 @@
     var grid = document.createElement('div');
     grid.className = 'input-grid';
 
-    // Price
     var priceId = 'price-' + p.id;
     var qtyId = 'qty-' + p.id;
     var packId = 'pack-' + p.id;
@@ -379,6 +544,13 @@
     grid.appendChild(cellQty);
 
     card.appendChild(grid);
+
+    // Quick Qty Presets Strip
+    var qtyPresets = document.createElement('div');
+    qtyPresets.className = 'qty-presets';
+    qtyPresets.setAttribute('aria-label', 'Быстрый выбор количества');
+    populateQtyPresets(qtyPresets, p.unit);
+    card.appendChild(qtyPresets);
 
     // Option Pills (Multipack, Promo with Vector SVG Icons)
     var optionsStrip = document.createElement('div');
@@ -473,6 +645,11 @@
     promoValInput.placeholder = '0';
     promoPanel.appendChild(promoValInput);
 
+    var promoWarn = document.createElement('div');
+    promoWarn.className = 'promo-warning-hint is-hidden';
+    promoWarn.setAttribute('role', 'status');
+    promoPanel.appendChild(promoWarn);
+
     togglePromoInput(card, p.promoType);
     card.appendChild(promoPanel);
 
@@ -504,13 +681,211 @@
     return card;
   }
 
+  function updatePromoWarning(card, prod) {
+    var warnEl = card.querySelector('.promo-warning-hint');
+    if (!warnEl || !window.CalcCore) return;
+
+    var msg = '';
+    if (prod.promoType === 'percent' && prod.promoVal !== '') {
+      var disc = window.CalcCore.parseNum(prod.promoVal);
+      if (!isNaN(disc) && disc > 100) {
+        msg = 'Скидка больше 100% — цена приравнена к 0 ₽';
+      } else if (!isNaN(disc) && disc < 0) {
+        msg = 'Отрицательная скидка не применяется';
+      }
+    } else if (prod.promoType === 'card' && prod.promoVal !== '' && prod.price !== '') {
+      var baseP = window.CalcCore.parseNum(prod.price);
+      var cardP = window.CalcCore.parseNum(prod.promoVal);
+      if (!isNaN(baseP) && !isNaN(cardP) && baseP > 0 && cardP > baseP) {
+        msg = 'Цена по карте выше обычной цены товара';
+      }
+    }
+
+    if (msg) {
+      warnEl.textContent = msg;
+      warnEl.classList.remove('is-hidden');
+    } else {
+      warnEl.textContent = '';
+      warnEl.classList.add('is-hidden');
+    }
+  }
+
+  function applyCardSort(comparison) {
+    var list = document.getElementById('productsListContainer');
+    if (!list) return;
+
+    var cardsById = {};
+    list.querySelectorAll('.product-card').forEach(function(el) {
+      cardsById[el.dataset.id] = el;
+    });
+
+    var ordered = stateRef.products.map(function(p, idx) {
+      var itemRes = comparison && comparison.items ? comparison.items[idx] : null;
+      return {
+        id: String(p.id),
+        origIdx: idx,
+        valid: !!(itemRes && itemRes.valid),
+        unitPrice: (itemRes && itemRes.valid) ? itemRes.unitPrice : Infinity
+      };
+    });
+
+    if (sortByBest) {
+      ordered.sort(function(a, b) {
+        if (a.valid && !b.valid) return -1;
+        if (!a.valid && b.valid) return 1;
+        if (a.valid && b.valid && a.unitPrice !== b.unitPrice) {
+          return a.unitPrice - b.unitPrice;
+        }
+        return a.origIdx - b.origIdx;
+      });
+    }
+
+    ordered.forEach(function(entry) {
+      var card = cardsById[entry.id];
+      if (card) list.appendChild(card);
+    });
+  }
+
+  function updateTargetSavings(comparison) {
+    var outEl = document.getElementById('priceTargetSavings');
+    var unitSelect = document.getElementById('priceTargetUnit');
+    if (!outEl || !window.CalcCore) return;
+
+    // Sync targetUnitSelect options/default to compatible type when comparison has a winner
+    if (unitSelect && comparison && !comparison.hasIncompatibleUnits && comparison.bestDealIdxs && comparison.bestDealIdxs.length > 0) {
+      var bestItem = comparison.items[comparison.bestDealIdxs[0]];
+      if (bestItem && bestItem.valid) {
+        var curMeta = window.CalcCore.UNITS[targetUnitKey];
+        if (!curMeta || curMeta.type !== bestItem.unitType) {
+          targetUnitKey = bestItem.baseUnit;
+        }
+        if (unitSelect.value !== targetUnitKey) {
+          unitSelect.value = targetUnitKey;
+        }
+      }
+    }
+
+    var qtyStr = stateRef.priceTargetQty || '';
+    if (!qtyStr.trim()) {
+      outEl.textContent = '';
+      outEl.classList.add('is-hidden');
+      return;
+    }
+
+    var res = window.CalcCore.calcTargetSavings(comparison, qtyStr, targetUnitKey || (unitSelect ? unitSelect.value : ''));
+    outEl.classList.remove('is-hidden');
+
+    if (!res.valid) {
+      outEl.textContent = res.reason;
+      outEl.classList.add('warning');
+      return;
+    }
+
+    outEl.classList.remove('warning');
+    var qtyText = window.CalcCore.formatNum(res.targetQty, 3);
+    var totalText = window.CalcCore.formatNum(res.bestTotal, 2);
+    var savingText = window.CalcCore.formatNum(res.savingTotal, 2);
+
+    if (res.isTie || res.savingTotal === 0) {
+      outEl.textContent = qtyText + ' ' + res.unitLabel + ': стоимость ' + totalText + ' ₽ (цены равны)';
+    } else {
+      outEl.textContent = qtyText + ' ' + res.unitLabel + ' («' + res.bestTitle.replace(/^«|»$/g, '') + '»): ' + totalText + ' ₽ · экономия ' + savingText + ' ₽';
+    }
+  }
+
+  function shareComparison() {
+    if (!window.CalcCore) return;
+    triggerHaptic(15);
+
+    var comparison = lastComparison || window.CalcCore.compareProducts(stateRef.products);
+    var lines = ['Сравнение цен в Calc+:'];
+    var validLines = 0;
+
+    stateRef.products.forEach(function(prod, idx) {
+      var res = comparison.items[idx];
+      if (!res || !res.valid) return;
+      validLines++;
+      var name = prod.name ? prod.name : ('Товар ' + (idx + 1));
+      var mark = res.isBest && comparison.validCount > 1 ? ' ✓' : '';
+      lines.push('• ' + name + ': ' + window.CalcCore.formatNum(res.unitPrice, 2) + ' ' + res.displayUnit + mark);
+    });
+
+    if (!validLines) {
+      showToast('Заполните хотя бы один товар, чтобы поделиться');
+      return;
+    }
+
+    var banner = document.getElementById('priceVerdictBanner');
+    var bannerTitle = banner ? banner.querySelector('.verdict-title') : null;
+    if (banner && banner.classList.contains('visible') && bannerTitle && bannerTitle.textContent) {
+      lines.push(bannerTitle.textContent);
+    }
+
+    var shareText = lines.join('\n');
+
+    if (navigator.share) {
+      navigator.share({
+        title: 'Calc+ — Сравнение цен',
+        text: shareText
+      }).catch(function(err) {
+        if (err && err.name === 'AbortError') return;
+        copyTextWithFeedback(shareText, 'Сравнение скопировано для отправки');
+      });
+    } else {
+      copyTextWithFeedback(shareText, 'Сравнение скопировано для отправки');
+    }
+  }
+
+  function copyTextWithFeedback(text, msg) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function() {
+        showToast(msg);
+      }).catch(function() {
+        fallbackCopy(text, msg);
+      });
+    } else {
+      fallbackCopy(text, msg);
+    }
+  }
+
+  function fallbackCopy(text, msg) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.className = 'sr-copy-buffer';
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      document.execCommand('copy');
+      showToast(msg);
+    } catch (e) {}
+    document.body.removeChild(ta);
+  }
+
+  function showToast(msg) {
+    if (window.App && typeof window.App.showToast === 'function') {
+      window.App.showToast(msg);
+      return;
+    }
+    var toast = document.getElementById('globalToast');
+    if (!toast) return;
+    var toastText = toast.querySelector('.toast-text');
+    var actionEl = toast.querySelector('.toast-action-btn');
+    if (toastText) toastText.textContent = msg;
+    if (actionEl) actionEl.classList.add('is-hidden');
+    toast.classList.add('show');
+    clearTimeout(localToastTimer);
+    localToastTimer = setTimeout(function() {
+      toast.classList.remove('show');
+    }, 2500);
+  }
+
   UiPrice.recalculate = function() {
     if (!container || !window.CalcCore) return;
 
     var comparison = window.CalcCore.compareProducts(stateRef.products);
+    lastComparison = comparison;
     var banner = document.getElementById('priceVerdictBanner');
 
-    // Update individual cards
     var cardById = {};
     container.querySelectorAll('.product-card').forEach(function(el) {
       cardById[el.dataset.id] = el;
@@ -520,6 +895,8 @@
       var prod = stateRef.products[idx];
       var card = cardById[String(prod.id)];
       if (!card) return;
+
+      updatePromoWarning(card, prod);
 
       var priceNum = card.querySelector('.price-num');
       var unitTag = card.querySelector('.price-unit-tag');
@@ -542,7 +919,7 @@
           if (itemRes.diffPercent > 0) {
             var worseBadge = document.createElement('div');
             worseBadge.className = 'badge-worse';
-            worseBadge.textContent = '+' + itemRes.diffPercent + '%';
+            worseBadge.textContent = '+' + window.CalcCore.formatNum(itemRes.diffPercent, 1) + '%';
             badgeBox.appendChild(worseBadge);
           }
 
@@ -571,8 +948,10 @@
       } else if (comparison.validCount > 1) {
         banner.className = 'verdict-banner visible';
         if (comparison.isExactTie) {
+          var firstTieRes = comparison.items[comparison.bestDealIdxs[0]];
+          var tieUnit = firstTieRes ? firstTieRes.displayUnit : '₽';
           titleEl.textContent = '🤝 Одинаково выгодно!';
-          descEl.textContent = 'Все заполненные товары имеют одинаковую удельную стоимость (' + window.CalcCore.formatNum(comparison.minUnitPrice, 2) + ' ₽). Выбирайте по вкусу!';
+          descEl.textContent = 'Все заполненные товары имеют одинаковую удельную стоимость (' + window.CalcCore.formatNum(comparison.minUnitPrice, 2) + ' ' + tieUnit + '). Выбирайте по вкусу!';
         } else if (comparison.bestDealIdxs.length > 1) {
           var tiedNames = comparison.bestDealIdxs.map(function(i) {
             var p = stateRef.products[i];
@@ -592,6 +971,15 @@
         }
       } else {
         banner.className = 'verdict-banner';
+      }
+    }
+
+    updateTargetSavings(comparison);
+
+    if (sortByBest) {
+      var listEl = document.getElementById('productsListContainer');
+      if (listEl && !listEl.contains(document.activeElement)) {
+        applyCardSort(comparison);
       }
     }
   };

@@ -17,19 +17,94 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Verify JS syntax and run unit tests
+        run: |
+          set -euo pipefail
+          for f in js/*.js sw.js; do
+            echo "Syntax check: $f"
+            node --check "$f"
+          done
+
+          node -e '
+            const fs = require("fs");
+            const vm = require("vm");
+            const html = fs.readFileSync("tests/calc-core.test.html", "utf8");
+            const scripts = [...html.matchAll(/<script(?:\s+src="([^"]+)")?[^>]*>([\s\S]*?)<\/script>/g)];
+            let resultText = "";
+            const sandbox = {
+              window: {},
+              console,
+              Math,
+              Number,
+              Object,
+              Array,
+              String,
+              Intl,
+              Map,
+              isFinite,
+              isNaN,
+              parseFloat,
+              parseInt,
+              document: {
+                body: {
+                  appendChild(el) {
+                    if (el && el.id === "result") resultText = el.textContent;
+                  },
+                  set innerHTML(v) { resultText = String(v); }
+                },
+                createElement() {
+                  return { id: "", textContent: "" };
+                }
+              }
+            };
+            sandbox.window = sandbox;
+            vm.createContext(sandbox);
+            for (const m of scripts) {
+              const code = m[1] ? fs.readFileSync(m[1].replace(/^\.\.\//, ""), "utf8") : m[2];
+              vm.runInContext(code, sandbox);
+            }
+            console.log("calc-core.test.html ->", resultText.split("\n")[0]);
+            if (!/FAIL=0\b/.test(resultText)) {
+              console.error(resultText);
+              process.exit(1);
+            }
+          '
+
+          CHROME_BIN=""
+          for bin in google-chrome chromium chromium-browser; do
+            if command -v "$bin" >/dev/null 2>&1; then
+              CHROME_BIN="$bin"
+              break
+            fi
+          done
+
+          if [ -n "$CHROME_BIN" ]; then
+            python3 -m http.server 4173 --bind 127.0.0.1 >/dev/null 2>&1 &
+            SRV_PID=$!
+            trap 'kill $SRV_PID 2>/dev/null || true' EXIT
+            sleep 1
+            for tf in tests/*.test.html; do
+              echo "Headless check: $tf"
+              DOM=$("$CHROME_BIN" --headless=new --disable-gpu --no-sandbox --virtual-time-budget=3000 --dump-dom "http://127.0.0.1:4173/$tf")
+              LINE=$(echo "$DOM" | grep -oE 'TOTAL=[0-9]+ PASS=[0-9]+ FAIL=[0-9]+' | head -n 1 || true)
+              echo "  -> $LINE"
+              echo "$LINE" | grep -qE 'FAIL=0\b'
+            done
+          fi
 
       - name: Stage clean frontend bundle
         run: |
           mkdir -p .dist/css .dist/js .dist/icons
-          cp index.html manifest.json sw.js .dist/
+          cp VERSION index.html manifest.json sw.js .dist/
           [ -f .nojekyll ] && cp .nojekyll .dist/
           cp -r css/* .dist/css/
           cp -r js/* .dist/js/
           cp -r icons/* .dist/icons/
 
       - name: Deploy to GitHub Pages
-        uses: JamesIves/github-pages-deploy-action@v4
+        uses: JamesIves/github-pages-deploy-action@fa24774553152dd7873cd16ebd8d959b010c5445 # v4
         with:
           folder: .dist
           branch: gh-pages

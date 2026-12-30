@@ -6,19 +6,54 @@
   'use strict';
 
   var CalcCore = {};
+  var numberFormatCache = new Map();
+
+  function getNumberFormatter(decimals) {
+    if (numberFormatCache.has(decimals)) {
+      return numberFormatCache.get(decimals);
+    }
+    var formatter = new Intl.NumberFormat('ru-RU', {
+      minimumFractionDigits: 0,
+      maximumFractionDigits: decimals
+    });
+    numberFormatCache.set(decimals, formatter);
+    return formatter;
+  }
+
+  function countFracDigits(val) {
+    if (!isFinite(val)) return 0;
+    var s = String(val);
+    var dotIdx = s.indexOf('.');
+    var expIdx = s.search(/[eE]/);
+    if (expIdx !== -1) {
+      var exp = parseInt(s.slice(expIdx + 1), 10);
+      var frac = dotIdx !== -1 ? expIdx - dotIdx - 1 : 0;
+      return Math.max(0, Math.min(20, frac - exp));
+    }
+    return dotIdx !== -1 ? Math.min(20, s.length - dotIdx - 1) : 0;
+  }
+
+  function fmtOperand(val, decimals) {
+    var d = typeof decimals === 'number' && isFinite(decimals) ? decimals : 2;
+    var targetDecimals = Math.max(d, Math.min(10, countFracDigits(val)));
+    return CalcCore.formatNum(val, targetDecimals);
+  }
 
   /**
    * Safely parses user string input into a valid float.
-   * Handles commas, spaces, NBSP, and rejects invalid formats.
+   * Handles commas, spaces, NBSP, normalizes -0 to +0, and rejects invalid formats.
    */
   CalcCore.parseNum = function(val) {
     if (val === null || val === undefined) return NaN;
-    if (typeof val === 'number') return isFinite(val) ? val : NaN;
+    if (typeof val === 'number') {
+      if (!isFinite(val)) return NaN;
+      return Object.is(val, -0) || val === 0 ? 0 : val;
+    }
     var s = String(val).trim().replace(/\u00A0/g, '').replace(/\s+/g, '').replace(',', '.');
     if (!s || !/^-?\d+(\.\d+)?([eE][+-]?\d+)?$/.test(s)) return NaN;
     var n = parseFloat(s);
     if (!isFinite(n)) return NaN;
-    return n === 0 ? 0 : n;
+    return Object.is(n, -0) || n === 0 ? 0 : n;
   };
 
   /**
@@ -81,6 +116,7 @@
 
   /**
    * Formats a number with Russian locale rules (comma separator, non-breaking space grouping).
+   * Caches Intl.NumberFormat instances per decimal precision.
    */
   CalcCore.formatNum = function(val, decimals) {
     if (!isFinite(val)) return '—';
@@ -88,23 +124,38 @@
       ? Math.max(0, Math.min(20, Math.trunc(decimals)))
       : 2;
     var rounded = CalcCore.roundHalfUp(val, d);
-    return new Intl.NumberFormat('ru-RU', {
-      minimumFractionDigits: 0,
-      maximumFractionDigits: d
-    }).format(rounded);
+    if (Object.is(rounded, -0)) rounded = 0;
+    return getNumberFormatter(d).format(rounded);
   };
 
   /**
    * Unit definition table & normalization factors
    */
   CalcCore.UNITS = {
-    'g':    { type: 'weight', base: 'kg', mult: 0.001, label: 'г', baseLabel: 'кг', display: '₽/кг' },
+    'g':    { type: 'weight', base: 'kg', mult: 0.001, label: 'г',  baseLabel: 'кг', display: '₽/кг' },
     'kg':   { type: 'weight', base: 'kg', mult: 1.0,   label: 'кг', baseLabel: 'кг', display: '₽/кг' },
-    'ml':   { type: 'volume', base: 'l',  mult: 0.001, label: 'мл', baseLabel: 'л', display: '₽/л' },
-    'l':    { type: 'volume', base: 'l',  mult: 1.0,   label: 'л',  baseLabel: 'л', display: '₽/л' },
+    'ml':   { type: 'volume', base: 'l',  mult: 0.001, label: 'мл', baseLabel: 'л',  display: '₽/л' },
+    'l':    { type: 'volume', base: 'l',  mult: 1.0,   label: 'л',  baseLabel: 'л',  display: '₽/л' },
     'unit': { type: 'count',  base: 'unit', mult: 1.0, label: 'шт', baseLabel: 'шт', display: '₽/шт' },
     'pack': { type: 'count',  base: 'unit', mult: 1.0, label: 'уп', baseLabel: 'шт', display: '₽/шт' }
   };
+
+  var UNIT_LABEL_ALIASES = {
+    'г': 'g',
+    'кг': 'kg',
+    'мл': 'ml',
+    'л': 'l',
+    'шт': 'unit',
+    'уп': 'pack'
+  };
+
+  function resolveUnitKey(unitKey) {
+    if (!unitKey) return '';
+    var key = String(unitKey).trim();
+    if (Object.prototype.hasOwnProperty.call(CalcCore.UNITS, key)) return key;
+    if (Object.prototype.hasOwnProperty.call(UNIT_LABEL_ALIASES, key)) return UNIT_LABEL_ALIASES[key];
+    return '';
+  }
 
   /**
    * Computes effective price after applying any discounts or promo campaigns.
@@ -126,11 +177,9 @@
       return cardPrice;
     }
     if (promoType === 'two_for_one') {
-      // 2 for 1 means 50% discount per unit
       return p * 0.5;
     }
     if (promoType === 'three_for_two') {
-      // 3 for the price of 2 means (2/3) price per unit
       return p * (2.0 / 3.0);
     }
     return p;
@@ -166,6 +215,7 @@
     }
     return {
       valid: true,
+      name: typeof item.name === 'string' ? item.name : '',
       unitPrice: unitPrice,
       effectivePrice: effectivePrice,
       totalBaseQty: totalBaseQty,
@@ -197,7 +247,6 @@
       return { items: calculated, hasIncompatibleUnits: false, bestDealIdxs: [] };
     }
 
-    // Check unit compatibility (e.g. comparing weight to volume)
     var firstType = validItems[0].res.unitType;
     var hasIncompatible = validItems.some(function(v) {
       return v.res.unitType !== firstType;
@@ -212,7 +261,6 @@
       };
     }
 
-    // Find best deals (minimum unit price)
     var minPrice = Infinity;
     validItems.forEach(function(v) {
       if (v.res.unitPrice < minPrice) {
@@ -228,7 +276,6 @@
       }
     });
 
-    // Compute relative worse percentage & savings
     calculated.forEach(function(c, idx) {
       if (!c.valid || minPrice === Infinity) return;
       if (bestDealIdxs.indexOf(idx) !== -1) {
@@ -256,6 +303,76 @@
   };
 
   /**
+   * Computes purchase cost & savings for a target volume/quantity across compared products.
+   */
+  CalcCore.calcTargetSavings = function(comparison, targetQtyStr, unitKey) {
+    if (!comparison || comparison.hasIncompatibleUnits || !comparison.validCount || comparison.validCount < 2 || !comparison.bestDealIdxs || !comparison.bestDealIdxs.length) {
+      return { valid: false, reason: 'Нужно минимум 2 совместимых товара для расчёта экономии' };
+    }
+
+    var targetQty = CalcCore.parseNum(targetQtyStr);
+    if (isNaN(targetQty) || targetQty <= 0) {
+      return { valid: false, reason: 'Укажите положительный целевой объём' };
+    }
+
+    var bestIdx = comparison.bestDealIdxs[0];
+    var bestItem = comparison.items[bestIdx];
+    if (!bestItem || !bestItem.valid) {
+      return { valid: false, reason: 'Не удалось определить лучший товар' };
+    }
+
+    var resolvedKey = resolveUnitKey(unitKey || bestItem.baseUnit);
+    if (!resolvedKey) {
+      return { valid: false, reason: 'Неизвестная единица измерения' };
+    }
+    var unitMeta = CalcCore.UNITS[resolvedKey];
+    if (unitMeta.type !== bestItem.unitType) {
+      return { valid: false, reason: 'Единица целевого объёма несовместима с товарами' };
+    }
+
+    var targetBaseQty = targetQty * unitMeta.mult;
+    var bestUnitPrice = bestItem.unitPrice;
+    var maxUnitPrice = bestUnitPrice;
+    var secondUnitPrice = Infinity;
+
+    comparison.items.forEach(function(item, idx) {
+      if (!item || !item.valid) return;
+      if (item.unitPrice > maxUnitPrice) {
+        maxUnitPrice = item.unitPrice;
+      }
+      if (comparison.bestDealIdxs.indexOf(idx) === -1 && item.unitPrice < secondUnitPrice) {
+        secondUnitPrice = item.unitPrice;
+      }
+    });
+
+    if (!isFinite(secondUnitPrice)) {
+      secondUnitPrice = bestUnitPrice;
+    }
+
+    var bestTotalRaw = bestUnitPrice * targetBaseQty;
+    var savingMaxRaw = Math.max(0, (maxUnitPrice - bestUnitPrice) * targetBaseQty);
+    var savingSecondRaw = Math.max(0, (secondUnitPrice - bestUnitPrice) * targetBaseQty);
+
+    if (!isFinite(bestTotalRaw) || !isFinite(savingMaxRaw) || !isFinite(savingSecondRaw)) {
+      return { valid: false, reason: 'Результат превышает допустимый предел' };
+    }
+
+    var bestTitle = (bestItem.name && bestItem.name.trim()) ? bestItem.name.trim() : ('Товар ' + (bestIdx + 1));
+
+    return {
+      valid: true,
+      targetQty: targetQty,
+      unitKey: resolvedKey,
+      unitLabel: unitMeta.label,
+      bestTitle: bestTitle,
+      bestTotal: CalcCore.roundHalfUp(bestTotalRaw, 2),
+      savingTotal: CalcCore.roundHalfUp(savingMaxRaw, 2),
+      savingVsSecond: CalcCore.roundHalfUp(savingSecondRaw, 2),
+      isTie: !!comparison.isExactTie
+    };
+  };
+
+  /**
    * Percent Operations (12 Operations with Step-by-Step Explanations)
    */
   CalcCore.PERCENT_OPERATIONS = {
@@ -275,11 +392,13 @@
         var d = typeof decimals === 'number' && isFinite(decimals) ? decimals : 2;
         var r = (v1 / 100) * v2;
         var formatted = CalcCore.formatNum(r, d);
+        var f1 = fmtOperand(v1, d);
+        var f2 = fmtOperand(v2, d);
         return {
           res: r,
           display: formatted,
-          formula: '(' + v1 + ' / 100) × ' + v2 + ' = ' + formatted,
-          step: 'Делим процент ' + v1 + ' на 100 и умножаем на число ' + v2
+          formula: '(' + f1 + ' / 100) × ' + f2 + ' = ' + formatted,
+          step: 'Делим процент ' + f1 + ' на 100 и умножаем на число ' + f2
         };
       }
     },
@@ -300,11 +419,13 @@
         var d = typeof decimals === 'number' && isFinite(decimals) ? decimals : 2;
         var r = (v1 / v2) * 100;
         var formatted = CalcCore.formatNum(r, d);
+        var f1 = fmtOperand(v1, d);
+        var f2 = fmtOperand(v2, d);
         return {
           res: r,
           display: formatted + '%',
-          formula: '(' + v1 + ' / ' + v2 + ') × 100% = ' + formatted + '%',
-          step: 'Делим ' + v1 + ' на ' + v2 + ' и переводим в проценты'
+          formula: '(' + f1 + ' / ' + f2 + ') × 100% = ' + formatted + '%',
+          step: 'Делим ' + f1 + ' на ' + f2 + ' и переводим в проценты'
         };
       }
     },
@@ -325,10 +446,12 @@
         var delta = (v1 * v2) / 100;
         var r = v1 + delta;
         var formatted = CalcCore.formatNum(r, d);
+        var f1 = fmtOperand(v1, d);
+        var f2 = fmtOperand(v2, d);
         return {
           res: r,
           display: formatted,
-          formula: v1 + ' + (' + v1 + ' × ' + v2 + '%) = ' + formatted,
+          formula: f1 + ' + (' + f1 + ' × ' + f2 + '%) = ' + formatted,
           step: 'Прибавка составляет ' + CalcCore.formatNum(delta, d) + ' (итого ' + formatted + ')'
         };
       }
@@ -350,10 +473,12 @@
         var delta = (v1 * v2) / 100;
         var r = v1 - delta;
         var formatted = CalcCore.formatNum(r, d);
+        var f1 = fmtOperand(v1, d);
+        var f2 = fmtOperand(v2, d);
         return {
           res: r,
           display: formatted,
-          formula: v1 + ' − (' + v1 + ' × ' + v2 + '%) = ' + formatted,
+          formula: f1 + ' − (' + f1 + ' × ' + f2 + '%) = ' + formatted,
           step: 'Скидка составляет ' + CalcCore.formatNum(delta, d) + ' (остаётся ' + formatted + ')'
         };
       }
@@ -377,11 +502,13 @@
         var r = ((v1 - v2) / denom) * 100;
         var formatted = CalcCore.formatNum(r, d);
         var prefix = r > 0 ? '+' : '';
-        var denomLabel = v2 < 0 ? '|' + v2 + '|' : String(v2);
+        var f1 = fmtOperand(v1, d);
+        var f2 = fmtOperand(v2, d);
+        var denomLabel = v2 < 0 ? '|' + f2 + '|' : f2;
         return {
           res: r,
           display: prefix + formatted + '%',
-          formula: '((' + v1 + ' − ' + v2 + ') / ' + denomLabel + ') × 100% = ' + prefix + formatted + '%',
+          formula: '((' + f1 + ' − ' + f2 + ') / ' + denomLabel + ') × 100% = ' + prefix + formatted + '%',
           step: 'Разница (' + CalcCore.formatNum(v1 - v2, d) + ') делится на базу ' + denomLabel
         };
       }
@@ -404,14 +531,16 @@
         var denom = Math.abs(v2);
         var r = ((v2 - v1) / denom) * 100;
         var formatted = CalcCore.formatNum(r, d);
-        var denomLabel = v2 < 0 ? '|' + v2 + '|' : String(v2);
+        var f1 = fmtOperand(v1, d);
+        var f2 = fmtOperand(v2, d);
+        var denomLabel = v2 < 0 ? '|' + f2 + '|' : f2;
         return {
           res: r,
           display: formatted + '%',
-          formula: '((' + v2 + ' − ' + v1 + ') / ' + denomLabel + ') × 100% = ' + formatted + '%',
+          formula: '((' + f2 + ' − ' + f1 + ') / ' + denomLabel + ') × 100% = ' + formatted + '%',
           step: r >= 0
-            ? 'Уменьшение от ' + v2 + ' до ' + v1
-            : 'Увеличение от ' + v2 + ' до ' + v1 + ' (на ' + CalcCore.formatNum(Math.abs(r), d) + '%)'
+            ? 'Уменьшение от ' + f2 + ' до ' + f1
+            : 'Увеличение от ' + f2 + ' до ' + f1 + ' (на ' + CalcCore.formatNum(Math.abs(r), d) + '%)'
         };
       }
     },
@@ -432,11 +561,13 @@
         var d = typeof decimals === 'number' && isFinite(decimals) ? decimals : 2;
         var r = (v1 / v2) * 100;
         var formatted = CalcCore.formatNum(r, d);
+        var f1 = fmtOperand(v1, d);
+        var f2 = fmtOperand(v2, d);
         return {
           res: r,
           display: formatted,
-          formula: '(' + v1 + ' / ' + v2 + ') × 100 = ' + formatted,
-          step: 'Если ' + v1 + ' составляет ' + v2 + '%, то 100% равно ' + formatted
+          formula: '(' + f1 + ' / ' + f2 + ') × 100 = ' + formatted,
+          step: 'Если ' + f1 + ' составляет ' + f2 + '%, то 100% равно ' + formatted
         };
       }
     },
@@ -458,16 +589,18 @@
         var r = ((v2 - v1) / Math.abs(v1)) * 100;
         var prefix = r > 0 ? '+' : '';
         var formatted = CalcCore.formatNum(r, d);
+        var f1 = fmtOperand(v1, d);
+        var f2 = fmtOperand(v2, d);
         return {
           res: r,
           display: prefix + formatted + '%',
-          formula: '((' + v2 + ' − ' + v1 + ') / |' + v1 + '|) × 100% = ' + prefix + formatted + '%',
+          formula: '((' + f2 + ' − ' + f1 + ') / |' + f1 + '|) × 100% = ' + prefix + formatted + '%',
           step: r >= 0 ? 'Рост на ' + formatted + '%' : 'Падение на ' + CalcCore.formatNum(Math.abs(r), d) + '%'
         };
       }
     },
     '9': {
-      title: 'НДС 20% (расчёт)',
+      title: 'НДС (выделить / начислить)',
       label1: 'Сумма',
       addon1: '₽',
       placeholder1: '0',
@@ -479,27 +612,40 @@
       sep: 'расчёт',
       end: '',
       isCustomMode: true,
-      calc: function(sum, mode, decimals) {
+      calc: function(sum, mode, decimals, vatRateOpt) {
         if (sum < 0) return { error: 'Сумма не может быть отрицательной' };
         if (mode !== 1 && mode !== 2) return { error: 'Некорректный режим расчёта НДС' };
+
+        var rate = 20;
+        if (vatRateOpt !== undefined && vatRateOpt !== null && vatRateOpt !== '') {
+          rate = typeof vatRateOpt === 'number' ? vatRateOpt : CalcCore.parseNum(vatRateOpt);
+          if (!isFinite(rate) || rate <= 0 || rate > 100) {
+            return { error: 'Ставка НДС должна быть больше 0 и не превышать 100%' };
+          }
+        }
+
         var d = typeof decimals === 'number' && isFinite(decimals) ? decimals : 2;
+        var rateLabel = CalcCore.formatNum(rate, 2);
+
         if (mode === 2) {
-          var ndsAdd = sum * 0.20;
+          var ndsAdd = sum * (rate / 100);
           var totalAdd = sum + ndsAdd;
           return {
             res: totalAdd,
+            vatRate: rate,
             display: CalcCore.formatNum(totalAdd, d) + ' ₽',
-            formula: 'НДС 20%: ' + CalcCore.formatNum(ndsAdd, d) + ' ₽ | Итого с НДС: ' + CalcCore.formatNum(totalAdd, d) + ' ₽',
-            step: 'Начислено 20% НДС (' + CalcCore.formatNum(ndsAdd, d) + ' ₽) к базе ' + CalcCore.formatNum(sum, d) + ' ₽'
+            formula: 'НДС ' + rateLabel + '%: ' + CalcCore.formatNum(ndsAdd, d) + ' ₽ | Итого с НДС: ' + CalcCore.formatNum(totalAdd, d) + ' ₽',
+            step: 'Начислено ' + rateLabel + '% НДС (' + CalcCore.formatNum(ndsAdd, d) + ' ₽) к базе ' + CalcCore.formatNum(sum, d) + ' ₽'
           };
         } else {
-          var base = sum / 1.20;
+          var base = sum / (1 + rate / 100);
           var ndsExt = sum - base;
           return {
             res: ndsExt,
+            vatRate: rate,
             display: CalcCore.formatNum(ndsExt, d) + ' ₽',
-            formula: 'НДС 20%: ' + CalcCore.formatNum(ndsExt, d) + ' ₽ | Без НДС: ' + CalcCore.formatNum(base, d) + ' ₽',
-            step: 'В сумме ' + CalcCore.formatNum(sum, d) + ' ₽ заложено ' + CalcCore.formatNum(ndsExt, d) + ' ₽ НДС'
+            formula: 'НДС ' + rateLabel + '%: ' + CalcCore.formatNum(ndsExt, d) + ' ₽ | Без НДС: ' + CalcCore.formatNum(base, d) + ' ₽',
+            step: 'В сумме ' + CalcCore.formatNum(sum, d) + ' ₽ заложено ' + CalcCore.formatNum(ndsExt, d) + ' ₽ НДС (' + rateLabel + '%)'
           };
         }
       }
@@ -543,28 +689,80 @@
       p2: 'Ставка (% год)',
       sep: 'под',
       end: '%',
-      calc: function(principal, rate, months, decimals) {
+      calc: function(principal, rate, opt3, decimals) {
         if (principal < 0) return { error: 'Сумма вклада не может быть отрицательной' };
-        if (rate <= -1200) return { error: 'Ставка не может быть ≤ −1200%' };
+
         var m = 12;
-        if (months !== undefined && months !== null && months !== '') {
-          if (typeof months !== 'number' || !isFinite(months) || months <= 0) {
-            return { error: 'Срок вклада должен быть больше 0 месяцев' };
+        var compMode = 'monthly';
+        var rawMonths = undefined;
+
+        if (opt3 !== null && typeof opt3 === 'object' && !Array.isArray(opt3)) {
+          if ('compMode' in opt3 && opt3.compMode !== undefined && opt3.compMode !== null && opt3.compMode !== '') {
+            if (['monthly', 'yearly', 'simple'].indexOf(opt3.compMode) === -1) {
+              return { error: 'Некорректный режим капитализации' };
+            }
+            compMode = opt3.compMode;
           }
-          m = months;
+          if ('months' in opt3 && opt3.months !== undefined && opt3.months !== null && opt3.months !== '') {
+            rawMonths = opt3.months;
+          }
+        } else if (opt3 !== undefined && opt3 !== null && opt3 !== '') {
+          rawMonths = opt3;
+        }
+
+        if (rawMonths !== undefined) {
+          if (typeof rawMonths !== 'number' || !isFinite(rawMonths) || rawMonths <= 0) {
+            return { error: 'Срок вклада должен быть целым числом больше 0 месяцев' };
+          }
+          if (!Number.isInteger(rawMonths)) {
+            return { error: 'Срок вклада должен быть целым числом месяцев' };
+          }
+          m = rawMonths;
         }
         if (m > 600) return { error: 'Срок не может превышать 600 месяцев' };
+
         var d = typeof decimals === 'number' && isFinite(decimals) ? decimals : 2;
-        var monthlyRate = (rate / 100) / 12;
-        var total = principal * Math.pow(1 + monthlyRate, m);
-        if (!isFinite(total)) return { error: 'Результат слишком велик (переполнение)' };
+        var total;
+        var effRate;
+        var modeLabel;
+
+        if (compMode === 'yearly') {
+          if (rate <= -100) return { error: 'Ставка не может быть ≤ −100%' };
+          total = principal * Math.pow(1 + rate / 100, m / 12);
+          effRate = rate;
+          modeLabel = 'Капитализация ежегодно';
+        } else if (compMode === 'simple') {
+          if (rate <= -1200) return { error: 'Ставка не может быть ≤ −1200%' };
+          var factor = 1 + (rate / 100) * (m / 12);
+          if (factor < 0) return { error: 'Итоговая доходность не может быть ниже −100%' };
+          total = principal * factor;
+          effRate = factor > 0 ? (Math.pow(factor, 12 / m) - 1) * 100 : -100;
+          modeLabel = 'Простые проценты';
+        } else {
+          if (rate <= -1200) return { error: 'Ставка не может быть ≤ −1200%' };
+          var monthlyRate = (rate / 100) / 12;
+          total = principal * Math.pow(1 + monthlyRate, m);
+          effRate = (Math.pow(1 + monthlyRate, 12) - 1) * 100;
+          modeLabel = 'Капитализация ежемесячно';
+        }
+
+        if (!isFinite(total) || !isFinite(effRate)) {
+          return { error: 'Результат слишком велик (переполнение)' };
+        }
+        if (Object.is(effRate, -0) || effRate === 0) effRate = 0;
+
         var interest = total - principal;
         var interestPrefix = interest >= 0 ? '+' : '';
+        var rateStr = fmtOperand(rate, d);
+        var effStr = CalcCore.formatNum(effRate, d);
+
         return {
           res: total,
+          effectiveRate: effRate,
+          compMode: compMode,
           display: CalcCore.formatNum(total, d) + ' ₽',
-          formula: 'Доход: ' + interestPrefix + CalcCore.formatNum(interest, d) + ' ₽ | Итог через ' + m + ' мес: ' + CalcCore.formatNum(total, d) + ' ₽',
-          step: 'Капитализация ежемесячно под ' + rate + '% годовых за ' + m + ' мес.'
+          formula: 'Доход: ' + interestPrefix + CalcCore.formatNum(interest, d) + ' ₽ | Итог через ' + m + ' мес: ' + CalcCore.formatNum(total, d) + ' ₽ | Эфф. ставка: ' + effStr + '%',
+          step: modeLabel + ' под ' + rateStr + '% годовых за ' + m + ' мес. (эфф. ставка ' + effStr + '% год.)'
         };
       }
     },
@@ -607,7 +805,9 @@
   };
 
   /**
-   * Helper to execute a percent operation by ID with arguments
+   * Helper to execute a percent operation by ID with arguments.
+   * For op '9', opt3 can be a VAT rate number or { vatRate } (defaults to 20 when omitted).
+   * For op '11', opt3 can be months number or { months, compMode }.
    */
   CalcCore.calcPercent = function(opId, v1Str, v2Str, roundDecimals, opt3) {
     var opKey = String(opId);
@@ -624,9 +824,23 @@
     }
 
     var decimals = (typeof roundDecimals === 'number' && isFinite(roundDecimals)) ? roundDecimals : 2;
-    var result = opKey === '11'
-      ? op.calc(v1, v2, opt3, decimals)
-      : op.calc(v1, v2, decimals);
+    var result;
+    if (opKey === '11') {
+      result = op.calc(v1, v2, opt3, decimals);
+    } else if (opKey === '9') {
+      var vatRate = 20;
+      if (opt3 !== undefined && opt3 !== null && opt3 !== '') {
+        if (typeof opt3 === 'object' && !Array.isArray(opt3)) {
+          vatRate = (opt3.vatRate !== undefined && opt3.vatRate !== null && opt3.vatRate !== '') ? opt3.vatRate : 20;
+        } else {
+          vatRate = opt3;
+        }
+      }
+      result = op.calc(v1, v2, decimals, vatRate);
+    } else {
+      result = op.calc(v1, v2, decimals);
+    }
+
     if (result.error) return result;
     if (typeof result.res === 'number' && !isFinite(result.res)) {
       return { error: 'Результат превышает допустимый предел вычислений' };

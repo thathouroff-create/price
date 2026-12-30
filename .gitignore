@@ -1,0 +1,8 @@
+.qa_artifacts/
+qa_screenshots/
+*.bak
+deploy_price.ps1
+docs/CURRENT_TASK.md
+scratch/
+.DS_Store
+Thumbs.db

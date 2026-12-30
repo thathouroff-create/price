@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Calc+ v2.5.0 DOM Integration Suite (Percent Dropdown &amp; Price UI)</title>
+  <link rel="stylesheet" href="../css/app.css">
+</head>
+<body>
+  <div class="app-container">
+    <aside id="pwaInstallBanner" class="pwa-install-banner is-hidden">
+      <div class="pwa-install-text"><span class="pwa-install-desc"></span></div>
+      <button type="button" id="pwaInstallConfirm"></button>
+      <button type="button" id="pwaInstallDismiss"></button>
+    </aside>
+
+    <header class="app-header">
+      <div class="brand-title"><h1 class="brand-name">Calc+ Test</h1></div>
+      <div class="header-actions">
+        <button type="button" id="installAppBtn" class="is-hidden"></button>
+        <button type="button" id="themeToggleBtn">🌙 Тёмная</button>
+      </div>
+    </header>
+
+    <nav class="tabs-nav" role="tablist">
+      <button type="button" class="tab-btn" role="tab" id="tabPrice" data-tab="price" aria-selected="true" aria-controls="panelPrice" tabindex="0">Цены</button>
+      <button type="button" class="tab-btn" role="tab" id="tabPercent" data-tab="percent" aria-selected="false" aria-controls="panelPercent" tabindex="-1">Проценты</button>
+    </nav>
+
+    <main>
+      <section class="tab-panel active" role="tabpanel" id="panelPrice" aria-labelledby="tabPrice"></section>
+      <section class="tab-panel" role="tabpanel" id="panelPercent" aria-labelledby="tabPercent"></section>
+    </main>
+  </div>
+
+  <div id="globalToast" class="toast-msg" role="status" aria-live="polite">
+    <span class="toast-text"></span>
+    <button type="button" class="toast-action-btn is-hidden"></button>
+  </div>
+
+  <script>
+    // Snapshot and reset storage BEFORE app.js initializes so tests run cleanly and restore afterward
+    window.__testStorageKeys = ['price.v2.state', 'price.v2.history', 'price.v2.installDismissed', 'activeTab', 'priceMode', 'priceProducts'];
+    window.__testStorageBackup = {};
+    window.__testStorageKeys.forEach(function(k) {
+      try {
+        window.__testStorageBackup[k] = localStorage.getItem(k);
+        localStorage.removeItem(k);
+      } catch (e) {
+        window.__testStorageBackup[k] = null;
+      }
+    });
+  </script>
+  <script src="../js/calc-core.js"></script>
+  <script src="../js/storage.js"></script>
+  <script src="../js/ui-price.js"></script>
+  <script src="../js/ui-percent.js"></script>
+  <script src="../js/app.js"></script>
+
+  <script>
+    (function() {
+      var passed = 0;
+      var failed = 0;
+      var failLog = [];
+
+      function assert(desc, condition, details) {
+        if (condition) {
+          passed++;
+        } else {
+          failed++;
+          failLog.push('FAIL: ' + desc + (details ? ' [' + details + ']' : ''));
+        }
+      }
+
+      function assertEq(desc, actual, expected) {
+        assert(desc, Object.is(actual, expected), 'expected=' + String(expected) + ', actual=' + String(actual));
+      }
+
+      function normSpaces(s) {
+        return String(s).replace(/[\s\u00A0\u202F]/g, '');
+      }
+
+      function setInputVal(el, val) {
+        el.value = val;
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+
+      function keyEvent(el, key) {
+        var evt = new KeyboardEvent('keydown', { key: key, bubbles: true, cancelable: true });
+        el.dispatchEvent(evt);
+        return evt;
+      }
+
+      function focusEl(el) {
+        el.focus();
+        if (!document.hasFocus()) {
+          el.dispatchEvent(new FocusEvent('focus', { bubbles: false }));
+        }
+      }
+
+      try {
+        if (window.App && window.App.init) {
+          window.App.init();
+        }
+
+        /* ==================================================================
+         * A. Switch to Percent Tab & Verify Combobox (AC-1)
+         * ================================================================== */
+        var tabPercent = document.getElementById('tabPercent');
+        var tabPrice = document.getElementById('tabPrice');
+        tabPercent.click();
+
+        var dropdown = document.getElementById('pctOpDropdown');
+        var trigger = document.getElementById('pctOpTrigger');
+        var listbox = document.getElementById('pctOpListbox');
+        var opSelect = document.getElementById('pctOpSelect');
+
+        assert('Combobox elements exist', !!dropdown && !!trigger && !!listbox && !!opSelect);
+        assertEq('Trigger role is combobox', trigger.getAttribute('role'), 'combobox');
+        assertEq('Trigger aria-haspopup is listbox', trigger.getAttribute('aria-haspopup'), 'listbox');
+        assertEq('Trigger aria-controls is pctOpListbox', trigger.getAttribute('aria-controls'), 'pctOpListbox');
+        assertEq('Trigger initially collapsed', trigger.getAttribute('aria-expanded'), 'false');
+        assertEq('Listbox initially hidden', listbox.hidden, true);
+
+        // Open combobox -> 3 initial groups
+        trigger.click();
+        assertEq('Trigger expanded after click', trigger.getAttribute('aria-expanded'), 'true');
+        assertEq('Listbox visible after click', listbox.hidden, false);
+        var initialGroups = listbox.querySelectorAll('[role="group"]');
+        assertEq('Initially 3 operation groups (no recent yet)', initialGroups.length, 3);
+        assertEq('12 options in 3 groups', listbox.querySelectorAll('.pct-op-option').length, 12);
+
+        // Sequential clicks without sticking + recentOps up to 3
+        listbox.querySelector('#pct-opt-9').click();
+        assertEq('Select op 9 closes listbox', listbox.hidden, true);
+        assertEq('Trigger collapsed after select', trigger.getAttribute('aria-expanded'), 'false');
+        assertEq('Hidden select synced to 9', opSelect.value, '9');
+
+        // Re-open and select op 11
+        trigger.click();
+        assertEq('Re-open works cleanly', listbox.hidden, false);
+        listbox.querySelector('#pct-opt-11').click();
+        assertEq('Hidden select synced to 11', opSelect.value, '11');
+
+        // Re-open and select op 3
+        trigger.click();
+        listbox.querySelector('#pct-opt-3').click();
+        assertEq('Hidden select synced to 3', opSelect.value, '3');
+
+        // Re-open and select op 5 -> recentOps capped at 3 (3, 11, 9 before click -> 5, 3, 11 after)
+        trigger.click();
+        var recentBefore5 = listbox.querySelectorAll('#pct-grp-recent ~ .pct-op-option, [aria-labelledby="pct-grp-recent"] .pct-op-option');
+        assertEq('Recent group has 3 items after 3 selections', recentBefore5.length, 3);
+        assertEq('4 groups total when recentOps present', listbox.querySelectorAll('[role="group"]').length, 4);
+        listbox.querySelector('#pct-opt-5').click();
+
+        // Check cap stays <= 3
+        trigger.click();
+        var recentAfter5 = listbox.querySelectorAll('[aria-labelledby="pct-grp-recent"] .pct-op-option');
+        assertEq('Recent group capped at 3 items', recentAfter5.length, 3);
+        assertEq('Most recent op is 5', recentAfter5[0].dataset.op, '5');
+
+        // Escape closes without changing op and restores focus to trigger
+        keyEvent(document, 'Escape');
+        assertEq('Escape closes listbox', listbox.hidden, true);
+        assertEq('Escape preserves selected op 5', opSelect.value, '5');
+        assertEq('Escape restores focus to trigger', document.activeElement, trigger);
+
+        // Keyboard navigation: ArrowDown on trigger opens, Home/End/ArrowDown/ArrowUp/Enter work
+        trigger.focus();
+        keyEvent(trigger, 'ArrowDown');
+        assertEq('ArrowDown on trigger opens listbox', listbox.hidden, false);
+        var opts = Array.prototype.slice.call(listbox.querySelectorAll('.pct-op-option'));
+        assert('ArrowDown focuses an option in listbox', opts.indexOf(document.activeElement) !== -1);
+
+        keyEvent(listbox, 'Home');
+        assertEq('Home focuses first option', document.activeElement, opts[0]);
+
+        keyEvent(listbox, 'ArrowUp');
+        assertEq('ArrowUp from first wraps to last option', document.activeElement, opts[opts.length - 1]);
+
+        keyEvent(listbox, 'ArrowDown');
+        assertEq('ArrowDown from last wraps to first option', document.activeElement, opts[0]);
+
+        keyEvent(listbox, 'End');
+        assertEq('End focuses last option', document.activeElement, opts[opts.length - 1]);
+
+        // Select op 4 via keyboard
+        var opt4 = listbox.querySelector('#pct-opt-4');
+        opt4.focus();
+        keyEvent(listbox, 'Enter');
+        assertEq('Enter selects focused option (op 4)', opSelect.value, '4');
+        assertEq('Enter closes listbox', listbox.hidden, true);
+        assertEq('Enter restores focus to trigger', document.activeElement, trigger);
+
+        // Bidirectional sync: change #pctOpSelect directly -> trigger updates
+        opSelect.value = '10';
+        opSelect.dispatchEvent(new Event('change'));
+        assert('Changing #pctOpSelect updates trigger title', trigger.querySelector('.pct-op-trigger-title').textContent.indexOf('Наценка') !== -1);
+        assertEq('Changing #pctOpSelect updates label1 to Себестоимость', document.getElementById('pctLabel1').textContent, 'Себестоимость');
+
+        /* ==================================================================
+         * B. Op 9 VAT Rate Chips (#pctNdsRateStrip) (AC-2)
+         * ================================================================== */
+        opSelect.value = '9';
+        opSelect.dispatchEvent(new Event('change'));
+
+        var ndsStrip = document.getElementById('pctNdsRateStrip');
+        var ndsSelect = document.getElementById('pctNdsSelect');
+        var swapBtn = document.getElementById('pctSwapBtn');
+        var in1 = document.getElementById('pctInput1');
+        var in2 = document.getElementById('pctInput2');
+        var resVal = document.getElementById('pctResultVal');
+
+        assert('NDS strip visible on op 9', ndsStrip && !ndsStrip.hidden);
+        assertEq('NDS strip has 5 rate buttons', ndsStrip.querySelectorAll('[data-nds-rate]').length, 5);
+        assertEq('Swap button disabled/hidden on op 9', swapBtn.disabled && swapBtn.hidden, true);
+        assertEq('Default UI NDS rate is 22%', ndsStrip.querySelector('[data-nds-rate="22"]').getAttribute('aria-pressed'), 'true');
+
+        setInputVal(in1, '122');
+        window.UiPercent.calculate(true);
+        assertEq('Op 9 extract 22% from 122 = 22 ₽', resVal.textContent, '22 ₽');
+
+        var rateChecks = [
+          { rate: '20', sum: '120', expected: '20 ₽' },
+          { rate: '10', sum: '110', expected: '10 ₽' },
+          { rate: '7',  sum: '107', expected: '7 ₽' },
+          { rate: '5',  sum: '105', expected: '5 ₽' },
+          { rate: '22', sum: '122', expected: '22 ₽' }
+        ];
+        rateChecks.forEach(function(rc) {
+          var btn = ndsStrip.querySelector('[data-nds-rate="' + rc.rate + '"]');
+          btn.click();
+          assertEq('NDS chip ' + rc.rate + '% aria-pressed=true', btn.getAttribute('aria-pressed'), 'true');
+          assert('NDS select option updates to ' + rc.rate + '%', ndsSelect.options[0].textContent.indexOf(rc.rate + '%') !== -1);
+          assert('Trigger formula updates to НДС ' + rc.rate + '%', trigger.querySelector('.pct-op-trigger-formula').textContent === 'НДС ' + rc.rate + '%');
+          setInputVal(in1, rc.sum);
+          window.UiPercent.calculate(true);
+          assertEq('Op 9 extract ' + rc.rate + '% on ' + rc.sum, resVal.textContent, rc.expected);
+        });
+
+        /* ==================================================================
+         * C. Op 11 Deposit Pro (#pctCompModeStrip & effectiveRate) (AC-2)
+         * ================================================================== */
+        opSelect.value = '11';
+        opSelect.dispatchEvent(new Event('change'));
+
+        var compStrip = document.getElementById('pctCompModeStrip');
+        var monthsInput = document.getElementById('pctMonthsInput');
+        var formulaBox = document.getElementById('pctFormulaBox');
+        var stepBox = document.getElementById('pctStepBox');
+
+        assert('Comp mode strip visible on op 11', compStrip && !compStrip.hidden);
+        assertEq('Comp mode strip has 3 buttons', compStrip.querySelectorAll('[data-comp-mode]').length, 3);
+
+        setInputVal(in1, '1000');
+        setInputVal(in2, '12');
+        setInputVal(monthsInput, '12');
+
+        compStrip.querySelector('[data-comp-mode="monthly"]').click();
+        assertEq('Monthly chip active', compStrip.querySelector('[data-comp-mode="monthly"]').getAttribute('aria-pressed'), 'true');
+        assertEq('Op 11 monthly 1000@12%/12m', normSpaces(resVal.textContent), '1126,83₽');
+        assert('Op 11 monthly formula shows effectiveRate 12,68%', formulaBox.textContent.indexOf('12,68%') !== -1, formulaBox.textContent);
+
+        compStrip.querySelector('[data-comp-mode="yearly"]').click();
+        assertEq('Yearly chip active', compStrip.querySelector('[data-comp-mode="yearly"]').getAttribute('aria-pressed'), 'true');
+        assertEq('Op 11 yearly 1000@12%/12m', normSpaces(resVal.textContent), '1120₽');
+        assert('Op 11 yearly formula shows effectiveRate 12%', formulaBox.textContent.indexOf('Эфф. ставка: 12%') !== -1, formulaBox.textContent);
+
+        setInputVal(monthsInput, '6');
+        compStrip.querySelector('[data-comp-mode="simple"]').click();
+        assertEq('Simple chip active', compStrip.querySelector('[data-comp-mode="simple"]').getAttribute('aria-pressed'), 'true');
+        assertEq('Op 11 simple 1000@12%/6m', normSpaces(resVal.textContent), '1060₽');
+        assert('Op 11 simple 6m formula shows effectiveRate 12,36%', formulaBox.textContent.indexOf('12,36%') !== -1, formulaBox.textContent);
+        assert('Op 11 simple step mentions Простые проценты', stepBox.textContent.indexOf('Простые проценты') !== -1);
+
+        // Invalid months in UI -> shows error without crash
+        setInputVal(monthsInput, '1.5');
+        window.UiPercent.calculate(true);
+        assert('Fractional months shows error in UI', resVal.classList.contains('error'));
+        setInputVal(monthsInput, '0');
+        window.UiPercent.calculate(true);
+        assert('Zero months shows error in UI', resVal.classList.contains('error'));
+        setInputVal(monthsInput, '12');
+
+        /* ==================================================================
+         * D. Presets, Sign Toggle (±), Share & Non-Destructive History (AC-4)
+         * ================================================================== */
+        var presetsStrip = document.getElementById('pctPresetsStrip');
+        var signBtn = document.getElementById('pctSignToggleBtn');
+        var shareBtn = document.getElementById('pctShareBtn');
+
+        // Hidden on op 2
+        opSelect.value = '2';
+        opSelect.dispatchEvent(new Event('change'));
+        assertEq('Presets strip hidden on op 2', presetsStrip.hidden, true);
+
+        // Visible on op 1 -> fills pctInput1
+        opSelect.value = '1';
+        opSelect.dispatchEvent(new Event('change'));
+        assertEq('Presets strip visible on op 1', presetsStrip.hidden, false);
+        setInputVal(in2, '200');
+        presetsStrip.querySelector('[data-preset="15"]').click();
+        assertEq('Preset 15% fills input1 on op 1', in1.value, '15');
+        assertEq('Preset 15% of 200 calculates 30', resVal.textContent, '30');
+
+        // Sign toggle (±) on focused input1 and input2
+        focusEl(in1);
+        signBtn.click();
+        assertEq('Sign toggle negates input1 (-15)', in1.value, '-15');
+        assertEq('Result updates for -15% of 200 = -30', resVal.textContent, '-30');
+        signBtn.click();
+        assertEq('Sign toggle restores positive input1 (15)', in1.value, '15');
+
+        focusEl(in2);
+        signBtn.click();
+        assertEq('Sign toggle negates focused input2 (-200)', in2.value, '-200');
+        signBtn.click();
+        assertEq('Sign toggle restores input2 (200)', in2.value, '200');
+
+        // On Op 9, sign toggle always targets input1 even if input2 was focused last
+        opSelect.value = '9';
+        opSelect.dispatchEvent(new Event('change'));
+        setInputVal(in1, '100');
+        signBtn.click();
+        assertEq('Sign toggle on Op 9 negates input1 even after input2 focus', in1.value, '-100');
+        assert('Sign toggle on Op 9 shows negative sum error', resVal.classList.contains('error'));
+        signBtn.click();
+        assertEq('Sign toggle on Op 9 restores input1 (100)', in1.value, '100');
+        opSelect.value = '1';
+        opSelect.dispatchEvent(new Event('change'));
+
+        // Share button exists & executes safely
+        assert('Percent share button exists', !!shareBtn);
+        var shareNoThrow = true;
+        try { shareBtn.click(); } catch (e) { shareNoThrow = false; }
+        assert('Percent share button click does not throw', shareNoThrow);
+
+        // Non-destructive history click: record calculation, switch op, click history item, then open dropdown & switch op again
+        setInputVal(in1, '10');
+        setInputVal(in2, '200');
+        window.UiPercent.calculate(false); // commits to history
+
+        var histSection = document.getElementById('pctHistorySection');
+        var histItem = histSection.querySelector('.history-item');
+        assert('History item rendered after calculation', !!histItem);
+
+        // Switch away to op 4 first
+        opSelect.value = '4';
+        opSelect.dispatchEvent(new Event('change'));
+        assertEq('Switched away to op 4', opSelect.value, '4');
+
+        // Click history item -> restores op 1 (10% of 200 = 20)
+        histItem.click();
+        assertEq('History click restores op 1', opSelect.value, '1');
+        assertEq('History click restores result 20', resVal.textContent, '20');
+
+        // Immediately after history click, combobox must remain fully functional
+        trigger.click();
+        assertEq('Combobox opens after history click', listbox.hidden, false);
+        listbox.querySelector('#pct-opt-10').click();
+        assertEq('Combobox selects op 10 after history click', opSelect.value, '10');
+        assertEq('Combobox closes cleanly after history click', listbox.hidden, true);
+        assertEq('Label1 updates to Себестоимость after post-history selection', document.getElementById('pctLabel1').textContent, 'Себестоимость');
+
+        /* ==================================================================
+         * E. Price Tab Integration (AC-3): Sort, Target Savings, Qty Presets,
+         *    Promo Warnings, Tie Banner with Unit, Focus & Accordion Preservation
+         * ================================================================== */
+        tabPrice.click();
+
+        var sortBtn = document.getElementById('priceSortBtn');
+        var priceShareBtn = document.getElementById('priceShareBtn');
+        var targetQtyInput = document.getElementById('priceTargetQty');
+        var targetSavingsEl = document.getElementById('priceTargetSavings');
+        var listContainer = document.getElementById('productsListContainer');
+        var banner = document.getElementById('priceVerdictBanner');
+
+        assert('Price toolbar buttons & target inputs exist', !!sortBtn && !!priceShareBtn && !!targetQtyInput && !!targetSavingsEl);
+
+        var cards = listContainer.querySelectorAll('.product-card');
+        assertEq('Initially 2 product cards', cards.length, 2);
+
+        // Card 1: Дорогой (200 ₽ / 1 kg), Card 2: Дешёвый (100 ₽ / 1 kg)
+        var c1Name = cards[0].querySelector('.input-name');
+        var c1Price = cards[0].querySelector('.input-price');
+        var c1Qty = cards[0].querySelector('.input-qty');
+        var c1Unit = cards[0].querySelector('.select-unit');
+
+        var c2Name = cards[1].querySelector('.input-name');
+        var c2Price = cards[1].querySelector('.input-price');
+        var c2Qty = cards[1].querySelector('.input-qty');
+        var c2Unit = cards[1].querySelector('.select-unit');
+
+        setInputVal(c1Name, 'Дорогой');
+        setInputVal(c1Price, '200');
+        setInputVal(c1Qty, '1');
+        c1Unit.value = 'kg';
+        c1Unit.dispatchEvent(new Event('change', { bubbles: true }));
+
+        setInputVal(c2Name, 'Дешёвый');
+        setInputVal(c2Price, '100');
+        setInputVal(c2Qty, '1');
+        c2Unit.value = 'kg';
+        c2Unit.dispatchEvent(new Event('change', { bubbles: true }));
+
+        // Sort button toggles card order
+        var origFirstId = listContainer.querySelectorAll('.product-card')[0].dataset.id;
+        sortBtn.click();
+        assertEq('Sort button aria-pressed=true', sortBtn.getAttribute('aria-pressed'), 'true');
+        var sortedCards = listContainer.querySelectorAll('.product-card');
+        assertEq('Sorted first card is cheaper product (Card 2)', sortedCards[0].dataset.id, cards[1].dataset.id);
+        sortBtn.click();
+        assertEq('Unsorted restores original first card', listContainer.querySelectorAll('.product-card')[0].dataset.id, origFirstId);
+
+        // Target volume savings
+        setInputVal(targetQtyInput, '2');
+        assert('Target savings visible for qty=2', !targetSavingsEl.classList.contains('is-hidden'));
+        assert('Target savings shows 2 кг & 200 ₽ & экономия 200 ₽',
+          targetSavingsEl.textContent.indexOf('2 кг') !== -1 &&
+          targetSavingsEl.textContent.indexOf('200 ₽') !== -1 &&
+          targetSavingsEl.textContent.indexOf('экономия 200 ₽') !== -1,
+          targetSavingsEl.textContent);
+
+        setInputVal(targetQtyInput, '0');
+        assert('Target savings shows warning on qty=0', targetSavingsEl.classList.contains('warning'));
+        setInputVal(targetQtyInput, '');
+        assert('Target savings hides when empty', targetSavingsEl.classList.contains('is-hidden'));
+
+        // Qty presets update when unit changes
+        var c1PresetsKg = Array.prototype.map.call(cards[0].querySelectorAll('.qty-preset-btn'), function(b) { return b.dataset.qtyPreset; });
+        assertEq('kg qty presets are 0.5, 1, 1.5, 2', JSON.stringify(c1PresetsKg), JSON.stringify(['0.5', '1', '1.5', '2']));
+
+        c1Unit.value = 'g';
+        c1Unit.dispatchEvent(new Event('change', { bubbles: true }));
+        var c1PresetsG = Array.prototype.map.call(cards[0].querySelectorAll('.qty-preset-btn'), function(b) { return b.dataset.qtyPreset; });
+        assertEq('g qty presets update to 100, 250, 500, 1000', JSON.stringify(c1PresetsG), JSON.stringify(['100', '250', '500', '1000']));
+
+        cards[0].querySelector('.qty-preset-btn[data-qty-preset="500"]').click();
+        assertEq('Clicking qty preset 500 updates input-qty', c1Qty.value, '500');
+        assertEq('Card 1 unit price recalculates to 400 ₽/кг', normSpaces(cards[0].querySelector('.price-num').textContent), '400');
+
+        // Promo warnings (>100% discount and cardPrice > price)
+        var togglePack1 = cards[0].querySelector('.toggle-pack');
+        var packPanel1 = cards[0].querySelector('.multipack-panel');
+        var togglePromo1 = cards[0].querySelector('.toggle-promo');
+        var promoPanel1 = cards[0].querySelector('.promo-panel');
+        var promoSelect1 = cards[0].querySelector('.select-promo');
+        var promoVal1 = cards[0].querySelector('.input-promo-val');
+        var promoWarn1 = cards[0].querySelector('.promo-warning-hint');
+
+        togglePack1.click();
+        togglePromo1.click();
+        assert('Pack & promo accordions opened', packPanel1.classList.contains('open') && promoPanel1.classList.contains('open'));
+
+        promoSelect1.value = 'percent';
+        promoSelect1.dispatchEvent(new Event('change', { bubbles: true }));
+        setInputVal(promoVal1, '120');
+        assert('Promo warning visible for >100% discount', !promoWarn1.classList.contains('is-hidden') && promoWarn1.textContent.indexOf('100%') !== -1, promoWarn1.textContent);
+
+        promoSelect1.value = 'card';
+        promoSelect1.dispatchEvent(new Event('change', { bubbles: true }));
+        setInputVal(promoVal1, '250');
+        assert('Promo warning visible for cardPrice > price', !promoWarn1.classList.contains('is-hidden') && promoWarn1.textContent.indexOf('выше обычной цены') !== -1, promoWarn1.textContent);
+
+        // Focus & accordion preservation during input
+        c1Price.focus();
+        setInputVal(c1Price, '300');
+        assertEq('Focus stays on .input-price during input recalculation', document.activeElement, c1Price);
+        assert('Multipack accordion stays open during input', packPanel1.classList.contains('open'));
+        assert('Promo accordion stays open during input', promoPanel1.classList.contains('open'));
+
+        // Reset promo and check full tie banner includes unit (₽/кг)
+        promoSelect1.value = 'none';
+        promoSelect1.dispatchEvent(new Event('change', { bubbles: true }));
+        setInputVal(c1Price, '50');   // 50 / 500g = 100 ₽/кг
+        setInputVal(c2Price, '100');  // 100 / 1kg = 100 ₽/кг
+        var verdictTitle = banner.querySelector('.verdict-title').textContent;
+        var verdictDesc = banner.querySelector('.verdict-desc').textContent;
+        assert('Tie banner shows Одинаково выгодно!', verdictTitle.indexOf('Одинаково выгодно!') !== -1, verdictTitle);
+        assert('Tie banner desc includes unit ₽/кг', verdictDesc.indexOf('₽/кг') !== -1, verdictDesc);
+
+      } finally {
+        // Flush debounced save timer via pagehide, then restore original localStorage
+        try { window.dispatchEvent(new Event('pagehide')); } catch (e) {}
+        if (window.__testStorageKeys && window.__testStorageBackup) {
+          window.__testStorageKeys.forEach(function(k) {
+            try {
+              if (window.__testStorageBackup[k] === null) localStorage.removeItem(k);
+              else localStorage.setItem(k, window.__testStorageBackup[k]);
+            } catch (e) {}
+          });
+        }
+      }
+
+      var outPre = document.createElement('pre');
+      outPre.id = 'result';
+      var summary = 'TOTAL=' + (passed + failed) + ' PASS=' + passed + ' FAIL=' + failed;
+      if (failLog.length > 0) {
+        summary += '\n' + failLog.join('\n');
+      }
+      outPre.textContent = summary;
+      document.body.appendChild(outPre);
+    })();
+  </script>
+</body>
+</html>

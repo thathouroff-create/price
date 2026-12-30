@@ -110,6 +110,47 @@
       assert('Swipe right switched back to price tab', panelPrice.classList.contains('active'));
       assert('panelPrice has slide-right class', panelPrice.classList.contains('slide-right'));
 
+      /* 3b. Swipe Thresholds (>= 48px and |deltaX| > |deltaY| * 1.5) */
+      tabPrice.click();
+      // 47px < 48px -> should NOT switch
+      mainEl.dispatchEvent(createTouchEvent('touchstart', mainEl, 200, 100));
+      mainEl.dispatchEvent(createTouchEvent('touchend', mainEl, 153, 100));
+      assert('Swipe 47px (< 48px) does NOT switch tab', panelPrice.classList.contains('active') && !panelPercent.classList.contains('active'));
+
+      // 48px >= 48px -> SHOULD switch
+      mainEl.dispatchEvent(createTouchEvent('touchstart', mainEl, 200, 100));
+      mainEl.dispatchEvent(createTouchEvent('touchend', mainEl, 152, 100));
+      assert('Swipe 48px (>= 48px) switches to percent tab', panelPercent.classList.contains('active'));
+
+      // Angle ratio: deltaX = +60, deltaY = +40 -> 60 <= 40 * 1.5 (60) -> should NOT switch
+      mainEl.dispatchEvent(createTouchEvent('touchstart', mainEl, 100, 100));
+      mainEl.dispatchEvent(createTouchEvent('touchend', mainEl, 160, 140));
+      assert('Diagonal swipe 60px vs 40px (ratio 1.5, not > 1.5) does NOT switch tab', panelPercent.classList.contains('active'));
+
+      // Angle ratio: deltaX = +70, deltaY = +40 -> 70 > 60 -> SHOULD switch
+      mainEl.dispatchEvent(createTouchEvent('touchstart', mainEl, 100, 100));
+      mainEl.dispatchEvent(createTouchEvent('touchend', mainEl, 170, 140));
+      assert('Swipe 70px vs 40px (ratio 1.75 > 1.5) switches back to price tab', panelPrice.classList.contains('active'));
+
+      /* 3c. Swipe blocked inside .formula-display and #pctOpListbox */
+      tabPercent.click();
+      var formulaDisplay = document.getElementById('pctFormulaBox');
+      assert('.formula-display exists inside panelPercent', !!formulaDisplay && formulaDisplay.classList.contains('formula-display'));
+      formulaDisplay.dispatchEvent(createTouchEvent('touchstart', formulaDisplay, 100, 100));
+      formulaDisplay.dispatchEvent(createTouchEvent('touchend', formulaDisplay, 260, 100));
+      assert('Swipe inside .formula-display is blocked (stays on percent tab)', panelPercent.classList.contains('active'));
+
+      var opTrigger = document.getElementById('pctOpTrigger');
+      var opListbox = document.getElementById('pctOpListbox');
+      assert('pctOpTrigger & pctOpListbox exist', !!opTrigger && !!opListbox);
+      opTrigger.click();
+      var listboxGroupLabel = opListbox.querySelector('.pct-op-group-label') || opListbox;
+      listboxGroupLabel.dispatchEvent(createTouchEvent('touchstart', listboxGroupLabel, 100, 100));
+      listboxGroupLabel.dispatchEvent(createTouchEvent('touchend', listboxGroupLabel, 260, 100));
+      assert('Swipe inside #pctOpListbox is blocked (stays on percent tab)', panelPercent.classList.contains('active'));
+      // Close dropdown cleanly
+      opTrigger.click();
+
       /* 4. Output results */
       var outPre = document.createElement('pre');
       outPre.id = 'result';

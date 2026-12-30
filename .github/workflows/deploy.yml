@@ -33,6 +33,36 @@ jobs:
             const html = fs.readFileSync("tests/calc-core.test.html", "utf8");
             const scripts = [...html.matchAll(/<script(?:\s+src="([^"]+)")?[^>]*>([\s\S]*?)<\/script>/g)];
             let resultText = "";
+            const storageMap = new Map();
+            const localStorageMock = {
+              getItem(key) {
+                const k = String(key);
+                return storageMap.has(k) ? storageMap.get(k) : null;
+              },
+              setItem(key, value) {
+                storageMap.set(String(key), String(value));
+              },
+              removeItem(key) {
+                storageMap.delete(String(key));
+              },
+              clear() {
+                storageMap.clear();
+              },
+              key(index) {
+                const i = Number(index);
+                if (!Number.isFinite(i) || i < 0) return null;
+                const keys = Array.from(storageMap.keys());
+                const idx = Math.trunc(i);
+                return idx < keys.length ? keys[idx] : null;
+              },
+              get length() {
+                return storageMap.size;
+              }
+            };
+            const EventPolyfill = typeof Event !== "undefined" ? Event : function Event(type, opts) {
+              this.type = String(type);
+              this.bubbles = !!(opts && opts.bubbles);
+            };
             const sandbox = {
               window: {},
               console,
@@ -41,8 +71,18 @@ jobs:
               Object,
               Array,
               String,
+              Boolean,
+              Date,
+              JSON,
+              RegExp,
+              Error,
+              TypeError,
               Intl,
               Map,
+              Set,
+              URL: typeof URL !== "undefined" ? URL : undefined,
+              Event: EventPolyfill,
+              localStorage: localStorageMock,
               isFinite,
               isNaN,
               parseFloat,
@@ -60,6 +100,7 @@ jobs:
               }
             };
             sandbox.window = sandbox;
+            sandbox.self = sandbox;
             vm.createContext(sandbox);
             for (const m of scripts) {
               const code = m[1] ? fs.readFileSync(m[1].replace(/^\.\.\//, ""), "utf8") : m[2];
@@ -88,7 +129,7 @@ jobs:
             for tf in tests/*.test.html; do
               echo "Headless check: $tf"
               DOM=$("$CHROME_BIN" --headless=new --disable-gpu --no-sandbox --virtual-time-budget=3000 --dump-dom "http://127.0.0.1:4173/$tf")
-              LINE=$(echo "$DOM" | grep -oE 'TOTAL=[0-9]+ PASS=[0-9]+ FAIL=[0-9]+' | head -n 1 || true)
+              LINE=$(printf '%s' "$DOM" | node -e 'let s="";process.stdin.setEncoding("utf8");process.stdin.on("data",c=>s+=c);process.stdin.on("end",()=>{s=s.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,"");const m=s.match(/TOTAL=\d+ PASS=\d+ FAIL=\d+(?: PROP=\d+)?/);console.log(m?m[0]:"");});')
               echo "  -> $LINE"
               echo "$LINE" | grep -qE 'FAIL=0\b'
             done

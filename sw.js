@@ -1,10 +1,10 @@
 /**
- * Service Worker: Price & Percent Calculator
- * Versioned cache, network-first navigation, cache-first static assets,
- * destination-aware offline fallbacks, and non-disruptive update lifecycle.
+ * Service Worker: Price & Percent Calculator (Calc+)
+ * Atomic App Shell Cache-First per versioned CACHE_NAME,
+ * destination-aware offline fallbacks, canonical cache keys, and SKIP_WAITING update lifecycle.
  */
 
-const APP_VERSION = '2.4.0';
+const APP_VERSION = '2.5.0';
 const CACHE_PREFIX = 'price-v';
 const CACHE_NAME = CACHE_PREFIX + APP_VERSION;
 
@@ -12,6 +12,7 @@ const STATIC_ASSETS = [
   './',
   './index.html',
   './css/app.css',
+  './js/theme-init.js',
   './js/calc-core.js',
   './js/storage.js',
   './js/ui-price.js',
@@ -20,6 +21,7 @@ const STATIC_ASSETS = [
   './manifest.json',
   './icons/icon.svg',
   './icons/icon-maskable.svg',
+  './icons/icon-maskable-512.png',
   './icons/icon-192.png',
   './icons/icon-512.png'
 ];
@@ -50,6 +52,13 @@ function isCacheableSameOrigin(res, reqUrl) {
   return res && res.status === 200 && res.type === 'basic' && reqUrl.origin === self.location.origin;
 }
 
+function getCanonicalCacheKey(req, reqUrl) {
+  if (!reqUrl.searchParams.has('t')) return req;
+  const cleanUrl = new URL(reqUrl.href);
+  cleanUrl.searchParams.delete('t');
+  return new Request(cleanUrl.toString(), { method: 'GET' });
+}
+
 self.addEventListener('fetch', event => {
   const req = event.request;
   if (req.method !== 'GET') return;
@@ -63,54 +72,59 @@ self.addEventListener('fetch', event => {
   if (reqUrl.protocol !== 'https:' && reqUrl.protocol !== 'http:') {
     return;
   }
+  if (reqUrl.origin === self.location.origin && reqUrl.pathname.indexOf('/tests/') !== -1) {
+    return;
+  }
 
-  // 1. Navigation requests (HTML document): Network-First with canonical Cache fallback
+  const cacheKey = getCanonicalCacheKey(req, reqUrl);
+
+  // 1. Navigation requests (HTML document): Atomic App Shell Cache-First inside current CACHE_NAME
   if (req.mode === 'navigate' || req.destination === 'document') {
     event.respondWith(
-      fetch(req)
-        .then(res => {
-          if (isCacheableSameOrigin(res, reqUrl)) {
-            const resClone = res.clone();
-            caches.open(CACHE_NAME).then(cache => cache.put('./index.html', resClone));
-          }
-          return res;
-        })
-        .catch(() => {
-          return caches.match('./index.html');
-        })
+      caches.open(CACHE_NAME).then(cache => {
+        return cache.match('./index.html').then(cached => {
+          if (cached) return cached;
+          return fetch(req).then(res => {
+            if (isCacheableSameOrigin(res, reqUrl)) {
+              cache.put('./index.html', res.clone());
+            }
+            return res;
+          });
+        });
+      }).catch(() => Response.error())
     );
     return;
   }
 
-  // 2. Images: Cache-first with error fallback (never return HTML for an image!)
+  // 2. Images: Cache-first inside current CACHE_NAME with Response.error() fallback
   if (req.destination === 'image') {
     event.respondWith(
-      caches.match(req).then(cached => {
-        return cached || fetch(req).then(res => {
-          if (isCacheableSameOrigin(res, reqUrl)) {
-            const resClone = res.clone();
-            caches.open(CACHE_NAME).then(cache => cache.put(req, resClone));
-          }
-          return res;
-        }).catch(() => {
-          return Response.error();
+      caches.open(CACHE_NAME).then(cache => {
+        return cache.match(cacheKey).then(cached => {
+          if (cached) return cached;
+          return fetch(req).then(res => {
+            if (isCacheableSameOrigin(res, reqUrl)) {
+              cache.put(cacheKey, res.clone());
+            }
+            return res;
+          }).catch(() => Response.error());
         });
       })
     );
     return;
   }
 
-  // 3. Static scripts & styles: Cache-first
+  // 3. Static scripts, styles & manifest: Atomic Cache-first inside current CACHE_NAME
   event.respondWith(
-    caches.match(req).then(cached => {
-      return cached || fetch(req).then(res => {
-        if (isCacheableSameOrigin(res, reqUrl)) {
-          const resClone = res.clone();
-          caches.open(CACHE_NAME).then(cache => cache.put(req, resClone));
-        }
-        return res;
-      }).catch(() => {
-        return Response.error();
+    caches.open(CACHE_NAME).then(cache => {
+      return cache.match(cacheKey).then(cached => {
+        if (cached) return cached;
+        return fetch(req).then(res => {
+          if (isCacheableSameOrigin(res, reqUrl)) {
+            cache.put(cacheKey, res.clone());
+          }
+          return res;
+        }).catch(() => Response.error());
       });
     })
   );

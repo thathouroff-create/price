@@ -1,7 +1,8 @@
 /**
- * Master Application Coordinator
- * Tab navigation, keyboard accessibility, theme management,
- * PWA Service Worker lifecycle, and APK download links.
+ * Master Application Coordinator (Calc+ v2.5.0)
+ * Tab navigation, strict swipe gestures, keyboard accessibility, theme management,
+ * debounced storage persistence + pagehide flush, cross-tab sync, unified haptics,
+ * PWA install prompt, and Service Worker lifecycle.
  */
 (function() {
   'use strict';
@@ -11,6 +12,17 @@
   var initialized = false;
   var pendingUpdateWorker = null;
   var infoToastTimer = null;
+  var saveDebounceTimer = null;
+  var lastSwUpdateCheck = 0;
+  var deferredInstallPrompt = null;
+  var SW_UPDATE_THROTTLE_MS = 60000;
+  var SAVE_DEBOUNCE_MS = 250;
+  var THEMES = ['dark', 'light', 'indigo', 'auto'];
+  var THEME_COLORS = {
+    dark: '#0a0e17',
+    light: '#f8fafc',
+    indigo: '#0b0f19'
+  };
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', initApp);
@@ -21,44 +33,97 @@
   function initApp() {
     if (initialized) return;
     initialized = true;
+
     // 1. Load State
     if (window.StorageManager) {
       state = window.StorageManager.loadState();
     } else {
-      state = { tab: 'price', theme: 'dark', products: [], percent: {} };
+      state = { tab: 'price', theme: 'dark', priceTargetQty: '', products: [], percent: {} };
     }
 
     // 2. Setup Theme
     applyTheme(state.theme);
     setupThemeToggle();
 
-    // 3. Initialize Tabs & Touch Swipe
+    // 3. Initialize Tabs, Touch Swipe & Install Prompt
     setupTabs();
     setupSwipe();
     setupInstallPrompt();
 
-    // 5. Initialize Sub-modules
+    // 4. Initialize Sub-modules
     var pricePanel = document.getElementById('panelPrice');
     var percentPanel = document.getElementById('panelPercent');
 
     if (window.UiPrice && pricePanel) {
-      window.UiPrice.init(pricePanel, state, saveState);
+      window.UiPrice.init(pricePanel, state, scheduleSave);
     }
     if (window.UiPercent && percentPanel) {
-      window.UiPercent.init(percentPanel, state, saveState);
+      window.UiPercent.init(percentPanel, state, scheduleSave);
     }
 
-    // 6. Handle URL Hash
+    // 5. Handle URL Hash & Cross-Tab/Lifecycle Events
     handleHashNavigation();
     window.addEventListener('hashchange', handleHashNavigation);
+    window.addEventListener('pagehide', saveNow);
+    window.addEventListener('storage', handleStorageSync);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
 
-    // 7. Register Service Worker
+    // 6. Register Service Worker
     setupServiceWorker();
   }
 
-  function saveState() {
+  function scheduleSave() {
+    clearTimeout(saveDebounceTimer);
+    saveDebounceTimer = setTimeout(saveNow, SAVE_DEBOUNCE_MS);
+  }
+
+  function saveNow() {
+    clearTimeout(saveDebounceTimer);
     if (window.StorageManager && state) {
       window.StorageManager.saveState(state);
+    }
+  }
+
+  function triggerHaptic(pattern) {
+    try {
+      if (typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') {
+        return;
+      }
+      if (navigator.userActivation && !navigator.userActivation.hasBeenActive) {
+        return;
+      }
+      navigator.vibrate(pattern);
+    } catch (e) {}
+  }
+
+  function handleStorageSync(e) {
+    if (!e || !window.StorageManager) return;
+    if (e.key === 'price.v2.state' && e.newValue) {
+      var nextState = window.StorageManager.loadState();
+      state = nextState;
+      applyTheme(state.theme);
+      if (window.UiPrice && typeof window.UiPrice.updateState === 'function') {
+        window.UiPrice.updateState(state);
+      }
+      if (window.UiPercent && typeof window.UiPercent.updateState === 'function') {
+        window.UiPercent.updateState(state);
+      }
+      switchTab(state.tab || 'price', null, true);
+    } else if (e.key === 'price.v2.history') {
+      if (window.UiPercent && typeof window.UiPercent.refreshHistory === 'function') {
+        window.UiPercent.refreshHistory();
+      }
+    }
+  }
+
+  function handleVisibilityChange() {
+    if (document.visibilityState !== 'visible' || !swRegistration) return;
+    var now = Date.now();
+    if (now - lastSwUpdateCheck >= SW_UPDATE_THROTTLE_MS) {
+      lastSwUpdateCheck = now;
+      try {
+        swRegistration.update().catch(function() {});
+      } catch (e) {}
     }
   }
 
@@ -71,7 +136,6 @@
         switchTab(targetTab);
       });
 
-      // Keyboard accessibility (ArrowLeft, ArrowRight, Home, End)
       btn.addEventListener('keydown', function(e) {
         var tabList = Array.from(tabs);
         var idx = tabList.indexOf(btn);
@@ -102,12 +166,10 @@
     var startTime = 0;
     var isSwiping = false;
 
-    // Fullscreen swipe across entire document body
     document.addEventListener('touchstart', function(e) {
       if (e.touches.length !== 1) return;
       var target = e.target;
-      // Ignore swipe when user interacts with inputs, selects, buttons or interactive controls
-      if (target.closest('input, select, textarea, button, .pill-toggle, .delete-card-btn, .swap-btn, .clear-pct-btn, .pwa-dismiss-btn, .pwa-confirm-btn')) {
+      if (target && target.closest && target.closest('input, select, textarea, button, .formula-display, #pctOpListbox, [data-no-swipe], .pill-toggle, .delete-card-btn, .swap-btn, .clear-pct-btn, .pwa-dismiss-btn, .pwa-confirm-btn')) {
         isSwiping = false;
         return;
       }
@@ -127,15 +189,12 @@
       var deltaY = endY - startY;
       var elapsed = Date.now() - startTime;
 
-      // Ultra-sensitive & fast gesture: min 24px, deltaX > deltaY * 1.05, within 600ms
-      if (Math.abs(deltaX) >= 24 && Math.abs(deltaX) > Math.abs(deltaY) * 1.05 && elapsed <= 600) {
+      if (Math.abs(deltaX) >= 48 && Math.abs(deltaX) > Math.abs(deltaY) * 1.5 && elapsed <= 600) {
         if (deltaX < 0) {
-          // Swipe Left: price -> percent
           if (state.tab === 'price') {
             switchTab('percent', 'slide-left');
           }
         } else {
-          // Swipe Right: percent -> price
           if (state.tab === 'percent') {
             switchTab('price', 'slide-right');
           }
@@ -149,8 +208,6 @@
   }
 
   /* --- PWA Install to Home Screen --- */
-  var deferredInstallPrompt = null;
-
   function setupInstallPrompt() {
     var installBtn = document.getElementById('installAppBtn');
     var installBanner = document.getElementById('pwaInstallBanner');
@@ -162,7 +219,7 @@
       isDismissed = localStorage.getItem('price.v2.installDismissed') === '1';
     } catch (e) {}
 
-    var isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    var isStandalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
     if (isStandalone) {
       if (installBtn) installBtn.classList.add('is-hidden');
       if (installBanner) installBanner.classList.add('is-hidden');
@@ -241,14 +298,13 @@
     });
   }
 
-  function switchTab(tabKey, direction) {
+  function switchTab(tabKey, direction, skipSave) {
     if (tabKey !== 'price' && tabKey !== 'percent') tabKey = 'price';
     var prevTab = state.tab;
     state.tab = tabKey;
-    saveState();
-
-    if (navigator.vibrate) {
-      try { navigator.vibrate(10); } catch (e) {}
+    if (!skipSave) {
+      saveNow();
+      triggerHaptic(10);
     }
 
     var tabs = document.querySelectorAll('.tab-btn');
@@ -278,7 +334,6 @@
       activePanel.classList.add(animClass);
     }
 
-    // Update location hash without jumping
     if (history.replaceState) {
       history.replaceState(null, '', '#' + tabKey);
     }
@@ -294,13 +349,6 @@
   }
 
   /* --- Theme Management --- */
-  var THEMES = ['dark', 'light', 'indigo', 'auto'];
-  var THEME_COLORS = {
-    dark: '#0a0e17',
-    light: '#f8fafc',
-    indigo: '#0b0f19'
-  };
-
   function setupThemeToggle() {
     var themeBtn = document.getElementById('themeToggleBtn');
     if (themeBtn) {
@@ -308,7 +356,7 @@
         var currentIdx = THEMES.indexOf(state.theme);
         var nextTheme = THEMES[(currentIdx + 1) % THEMES.length];
         state.theme = nextTheme;
-        saveState();
+        saveNow();
         applyTheme(nextTheme);
       });
     }
@@ -329,7 +377,7 @@
   }
 
   function applyTheme(theme) {
-    var root = document.documentElement;
+    var rootEl = document.documentElement;
     var themeBtn = document.getElementById('themeToggleBtn');
     var themeMeta = document.querySelector('meta[name="theme-color"]');
     var resolvedTheme = theme;
@@ -337,10 +385,10 @@
     if (theme === 'auto') {
       var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
       resolvedTheme = prefersDark ? 'dark' : 'light';
-      root.setAttribute('data-theme', resolvedTheme);
+      rootEl.setAttribute('data-theme', resolvedTheme);
       if (themeBtn) themeBtn.textContent = '🌓 Авто';
     } else {
-      root.setAttribute('data-theme', theme);
+      rootEl.setAttribute('data-theme', theme);
       if (themeBtn) {
         if (theme === 'dark') themeBtn.textContent = '🌙 Тёмная';
         else if (theme === 'light') themeBtn.textContent = '☀️ Светлая';
@@ -373,12 +421,12 @@
 
     navigator.serviceWorker.register('./sw.js').then(function(reg) {
       swRegistration = reg;
+      lastSwUpdateCheck = Date.now();
 
       if (reg.waiting && navigator.serviceWorker.controller) {
         showUpdateToast(reg.waiting);
       }
 
-      // Check for updates
       reg.addEventListener('updatefound', function() {
         var newWorker = reg.installing;
         if (!newWorker) return;
@@ -403,7 +451,6 @@
 
   function showInfoToast(msg, durationMs) {
     if (pendingUpdateWorker) {
-      // Do not clobber a persistent SW update prompt
       return;
     }
     var toast = document.getElementById('globalToast');
@@ -445,7 +492,8 @@
   window.App = {
     init: initApp,
     switchTab: switchTab,
-    showToast: showInfoToast
+    showToast: showInfoToast,
+    triggerHaptic: triggerHaptic
   };
 
 })();

@@ -8,6 +8,7 @@
   };
 
   var savedTheme = '';
+  var fontScale = 'md';
   try {
     var raw = localStorage.getItem('price.v2.state');
     if (raw) {
@@ -15,6 +16,9 @@
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
         if (parsed.theme === 'dark' || parsed.theme === 'light' || parsed.theme === 'indigo' || parsed.theme === 'auto') {
           savedTheme = parsed.theme;
+        }
+        if (parsed.fontScale === 'sm' || parsed.fontScale === 'md' || parsed.fontScale === 'lg') {
+          fontScale = parsed.fontScale;
         }
       }
     }
@@ -32,6 +36,7 @@
   }
 
   document.documentElement.setAttribute('data-theme', resolvedTheme);
+  document.documentElement.setAttribute('data-font-scale', fontScale);
   var meta = document.querySelector('meta[name="theme-color"]');
   if (meta && THEME_COLORS[resolvedTheme]) {
     meta.setAttribute('content', THEME_COLORS[resolvedTheme]);

@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <title>Swipe & Tabs Navigation Verification</title>
+  <link rel="stylesheet" href="../css/app.css">
 </head>
 <body>
   <h1>Running Swipe & Tabs Test Suite...</h1>
@@ -10,6 +11,31 @@
 
   <!-- Test DOM replicating index.html structure -->
   <div class="app-container">
+    <aside id="pwaInstallBanner" class="pwa-install-banner is-hidden" aria-label="Предложение установки">
+      <div class="pwa-install-text"><span class="pwa-install-desc">Запуск с экрана и работа офлайн</span></div>
+      <div class="pwa-install-actions">
+        <button type="button" id="pwaInstallConfirm" class="pwa-confirm-btn">Установить</button>
+        <button type="button" id="pwaInstallDismiss" class="pwa-dismiss-btn" aria-label="Закрыть">✕</button>
+      </div>
+    </aside>
+
+    <aside id="swUpdateBanner" class="sw-update-banner is-hidden" role="status" aria-live="polite">
+      <span class="sw-update-text">Доступно обновление Calc+</span>
+      <div class="sw-update-actions">
+        <button type="button" id="swUpdateApply" class="pwa-confirm-btn">Обновить</button>
+        <button type="button" id="swUpdateDismiss" class="sw-update-dismiss">Позже</button>
+      </div>
+    </aside>
+
+    <header class="app-header">
+      <div class="brand-title"><h1 class="brand-name">Calc+ Test</h1></div>
+      <div class="header-actions">
+        <button type="button" id="installAppBtn" class="theme-btn install-btn is-hidden">Установить</button>
+        <button type="button" id="fontScaleBtn" class="theme-btn font-scale-btn" aria-label="Размер шрифта">А</button>
+        <button type="button" id="themeToggleBtn" class="theme-btn">🌙 Тёмная</button>
+      </div>
+    </header>
+
     <nav class="tabs-nav" role="tablist">
       <button type="button" class="tab-btn" role="tab" id="tabPrice" data-tab="price" aria-selected="true">
         <svg class="tab-icon" width="18" height="18"><path d="M0 0"/></svg>
@@ -26,6 +52,24 @@
     </main>
   </div>
 
+  <div id="globalToast" class="toast-msg" role="status" aria-live="polite">
+    <span class="toast-text"></span>
+    <button type="button" class="toast-action-btn is-hidden"></button>
+  </div>
+
+  <script>
+    window.__swipeTestKeys = ['price.v2.state', 'price.v2.history', 'price.v2.installDismissed', 'activeTab', 'priceMode', 'priceProducts'];
+    window.__swipeTestBackup = {};
+    window.__swipeTestKeys.forEach(function(k) {
+      try {
+        window.__swipeTestBackup[k] = localStorage.getItem(k);
+        localStorage.removeItem(k);
+      } catch (e) {
+        window.__swipeTestBackup[k] = null;
+      }
+    });
+  </script>
+  <script src="../js/utils.js"></script>
   <script src="../js/calc-core.js"></script>
   <script src="../js/storage.js"></script>
   <script src="../js/ui-price.js"></script>
@@ -151,15 +195,125 @@
       // Close dropdown cleanly
       opTrigger.click();
 
-      /* 4. Output results */
-      var outPre = document.createElement('pre');
-      outPre.id = 'result';
-      var summary = 'TOTAL=' + (passed + failed) + ' PASS=' + passed + ' FAIL=' + failed;
-      if (failLog.length > 0) {
-        summary += '\n' + failLog.join('\n');
-      }
-      outPre.textContent = summary;
-      document.body.appendChild(outPre);
+      /* 3d. #swUpdateBanner & non-blocking showToast (AC-1) */
+      var swBanner = document.getElementById('swUpdateBanner');
+      var swApply = document.getElementById('swUpdateApply');
+      var swDismiss = document.getElementById('swUpdateDismiss');
+      var globalToast = document.getElementById('globalToast');
+      assert('swUpdateBanner starts hidden', swBanner && swBanner.classList.contains('is-hidden'));
+
+      swBanner.classList.remove('is-hidden');
+      window.App.showToast('Тест уведомление', 1000);
+      assert('showToast displays toast while swUpdateBanner is visible',
+        globalToast.classList.contains('show') &&
+        globalToast.querySelector('.toast-text').textContent === 'Тест уведомление' &&
+        !swBanner.classList.contains('is-hidden'));
+
+      swDismiss.click();
+      assert('swUpdateDismiss hides swUpdateBanner', swBanner.classList.contains('is-hidden'));
+
+      swBanner.classList.remove('is-hidden');
+      swApply.click();
+      assert('swUpdateApply hides swUpdateBanner', swBanner.classList.contains('is-hidden'));
+
+      /* 3e. Single Install CTA behavior (AC-1) */
+      var installBanner = document.getElementById('pwaInstallBanner');
+      var installBtn = document.getElementById('installAppBtn');
+      var dismissBtn = document.getElementById('pwaInstallDismiss');
+      var bipEvent = new Event('beforeinstallprompt', { cancelable: true });
+      bipEvent.prompt = function() { return Promise.resolve(); };
+      bipEvent.userChoice = Promise.resolve({ outcome: 'dismissed' });
+      window.dispatchEvent(bipEvent);
+
+      assert('beforeinstallprompt shows #pwaInstallBanner when not dismissed', !installBanner.classList.contains('is-hidden'));
+      assert('Single CTA: #installAppBtn stays hidden while #pwaInstallBanner is visible', installBtn.classList.contains('is-hidden'));
+
+      dismissBtn.click();
+      assert('Dismiss hides #pwaInstallBanner', installBanner.classList.contains('is-hidden'));
+      assert('Dismiss reveals #installAppBtn', !installBtn.classList.contains('is-hidden'));
+      assert('Dismiss persists price.v2.installDismissed = 1', localStorage.getItem('price.v2.installDismissed') === '1');
+
+      /* 3f. #fontScaleBtn cycling (AC-5) */
+      var fontScaleBtn = document.getElementById('fontScaleBtn');
+      assert('fontScaleBtn cycles md -> lg -> sm -> md', (function() {
+        var s0 = document.documentElement.getAttribute('data-font-scale');
+        fontScaleBtn.click();
+        var s1 = document.documentElement.getAttribute('data-font-scale');
+        fontScaleBtn.click();
+        var s2 = document.documentElement.getAttribute('data-font-scale');
+        fontScaleBtn.click();
+        var s3 = document.documentElement.getAttribute('data-font-scale');
+        return s0 === 'md' && s1 === 'lg' && s2 === 'sm' && s3 === 'md';
+      })());
+
+      /* 3g. Cross-tab StorageEvent cancels pending saveDebounceTimer (AC-4) */
+      tabPrice.click();
+      var firstPriceInput = document.querySelector('#panelPrice .input-price');
+      assert('firstPriceInput exists for debounce test', !!firstPriceInput);
+      firstPriceInput.value = '999';
+      firstPriceInput.dispatchEvent(new Event('input', { bubbles: true }));
+
+      var externalState = {
+        version: 2,
+        tab: 'percent',
+        theme: 'light',
+        fontScale: 'lg',
+        priceDisplayScale: 'base',
+        activeListId: 'list-1',
+        priceTargetQty: '',
+        products: [
+          { id: 1, name: 'Внешний', price: '111', qty: '1', unit: 'kg', packCount: 1, promoType: 'none', promoVal: '' },
+          { id: 2, name: 'Внешний2', price: '222', qty: '1', unit: 'kg', packCount: 1, promoType: 'none', promoVal: '' }
+        ],
+        priceLists: [
+          {
+            id: 'list-1',
+            name: 'Список 1',
+            targetQty: '',
+            products: [
+              { id: 1, name: 'Внешний', price: '111', qty: '1', unit: 'kg', packCount: 1, promoType: 'none', promoVal: '' },
+              { id: 2, name: 'Внешний2', price: '222', qty: '1', unit: 'kg', packCount: 1, promoType: 'none', promoVal: '' }
+            ]
+          }
+        ],
+        percent: { op: '1', v1: '', v2: '', round: 2, ndsMode: 1, ndsRate: 22, months: 12, compMode: 'monthly', monthlyAdd: '', recentOps: [] }
+      };
+      var externalJson = JSON.stringify(externalState);
+      localStorage.setItem('price.v2.state', externalJson);
+      window.dispatchEvent(new StorageEvent('storage', { key: 'price.v2.state', newValue: externalJson }));
+
+      assert('StorageEvent syncs tab to percent', panelPercent.classList.contains('active'));
+      assert('StorageEvent syncs theme to light', document.documentElement.getAttribute('data-theme') === 'light');
+      assert('StorageEvent syncs fontScale to lg', document.documentElement.getAttribute('data-font-scale') === 'lg');
+
+      setTimeout(function() {
+        var storedAfterWait = JSON.parse(localStorage.getItem('price.v2.state') || '{}');
+        assert('Pending saveDebounceTimer was cancelled (external state not overwritten by 999)',
+          storedAfterWait.products && storedAfterWait.products[0] && storedAfterWait.products[0].price === '111',
+          'actualPrice=' + (storedAfterWait.products && storedAfterWait.products[0] ? storedAfterWait.products[0].price : 'none'));
+
+        if (window.StorageManager) {
+          window.StorageManager.saveState = function() { return true; };
+        }
+        if (window.__swipeTestKeys && window.__swipeTestBackup) {
+          window.__swipeTestKeys.forEach(function(k) {
+            try {
+              if (window.__swipeTestBackup[k] === null) localStorage.removeItem(k);
+              else localStorage.setItem(k, window.__swipeTestBackup[k]);
+            } catch (e) {}
+          });
+        }
+
+        /* 4. Output results */
+        var outPre = document.createElement('pre');
+        outPre.id = 'result';
+        var summary = 'TOTAL=' + (passed + failed) + ' PASS=' + passed + ' FAIL=' + failed;
+        if (failLog.length > 0) {
+          summary += '\n' + failLog.join('\n');
+        }
+        outPre.textContent = summary;
+        document.body.appendChild(outPre);
+      }, 350);
     })();
   </script>
 </body>

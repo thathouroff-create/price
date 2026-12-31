@@ -1,6 +1,6 @@
 /**
- * Storage & State Manager for Price & Percent Calculator
- * Enforces namespacing, schema validation, legacy v1 migration, and quota protection.
+ * Storage & State Manager for Price & Percent Calculator (Calc+ v2.6.0)
+ * Enforces namespacing, schema validation, multi-list support, legacy v1 migration, and quota protection.
  */
 (function(root) {
   'use strict';
@@ -8,34 +8,80 @@
   var STORAGE_KEY = 'price.v2.state';
   var HISTORY_KEY = 'price.v2.history';
   var MAX_ITEMS = 30;
+  var MAX_LISTS = 5;
+  var MAX_LIST_NAME_LEN = 30;
   var MAX_NAME_LEN = 60;
   var MAX_HISTORY = 10;
   var MAX_RECENT_OPS = 3;
   var VALID_OPS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12'];
   var VALID_NDS_RATES = [22, 20, 10, 7, 5];
   var VALID_COMP_MODES = ['monthly', 'yearly', 'simple'];
+  var VALID_FONT_SCALES = ['sm', 'md', 'lg'];
+  var VALID_DISPLAY_SCALES = ['base', 'per100'];
 
-  var DEFAULT_STATE = {
-    version: 2,
-    tab: 'price',
-    theme: 'dark',
-    priceTargetQty: '',
-    products: [
-      { id: 1, name: '', price: '', qty: '', unit: 'kg', packCount: 1, promoType: 'none', promoVal: '' },
-      { id: 2, name: '', price: '', qty: '', unit: 'kg', packCount: 1, promoType: 'none', promoVal: '' }
-    ],
-    percent: {
-      op: '1',
-      v1: '',
-      v2: '',
-      round: 2,
-      ndsMode: 1,
-      ndsRate: 22,
-      months: 12,
-      compMode: 'monthly',
-      recentOps: []
-    }
-  };
+  function createDefaultProducts(unit) {
+    var u = unit || 'kg';
+    return [
+      { id: 1, name: '', price: '', qty: '', unit: u, packCount: 1, promoType: 'none', promoVal: '' },
+      { id: 2, name: '', price: '', qty: '', unit: u, packCount: 1, promoType: 'none', promoVal: '' }
+    ];
+  }
+
+  function cloneDefaultState() {
+    var defaultProducts = createDefaultProducts('kg');
+    return {
+      version: 2,
+      tab: 'price',
+      theme: 'dark',
+      fontScale: 'md',
+      priceDisplayScale: 'base',
+      activeListId: 'list-1',
+      priceTargetQty: '',
+      products: defaultProducts.map(function(p) {
+        return {
+          id: p.id,
+          name: p.name,
+          price: p.price,
+          qty: p.qty,
+          unit: p.unit,
+          packCount: p.packCount,
+          promoType: p.promoType,
+          promoVal: p.promoVal
+        };
+      }),
+      priceLists: [
+        {
+          id: 'list-1',
+          name: 'Список 1',
+          targetQty: '',
+          products: defaultProducts.map(function(p) {
+            return {
+              id: p.id,
+              name: p.name,
+              price: p.price,
+              qty: p.qty,
+              unit: p.unit,
+              packCount: p.packCount,
+              promoType: p.promoType,
+              promoVal: p.promoVal
+            };
+          })
+        }
+      ],
+      percent: {
+        op: '1',
+        v1: '',
+        v2: '',
+        round: 2,
+        ndsMode: 1,
+        ndsRate: 22,
+        months: 12,
+        compMode: 'monthly',
+        monthlyAdd: '',
+        recentOps: []
+      }
+    };
+  }
 
   function sanitizeNdsRate(val, fallback) {
     var num = typeof val === 'number' ? val : parseInt(val, 10);
@@ -45,6 +91,14 @@
 
   function sanitizeCompMode(val) {
     return VALID_COMP_MODES.indexOf(val) !== -1 ? val : 'monthly';
+  }
+
+  function sanitizeFontScale(val) {
+    return VALID_FONT_SCALES.indexOf(val) !== -1 ? val : 'md';
+  }
+
+  function sanitizeDisplayScale(val) {
+    return VALID_DISPLAY_SCALES.indexOf(val) !== -1 ? val : 'base';
   }
 
   function sanitizeRecentOps(list) {
@@ -59,36 +113,42 @@
     return result;
   }
 
-  function cloneDefaultState() {
-    return {
-      version: DEFAULT_STATE.version,
-      tab: DEFAULT_STATE.tab,
-      theme: DEFAULT_STATE.theme,
-      priceTargetQty: DEFAULT_STATE.priceTargetQty,
-      products: DEFAULT_STATE.products.map(function(p) {
+  function sanitizeProducts(rawList) {
+    if (!Array.isArray(rawList)) return createDefaultProducts('kg');
+
+    var usedIds = new Set();
+    var fallbackSeq = 1;
+    var validProds = rawList
+      .filter(function(p) { return p && typeof p === 'object' && !Array.isArray(p); })
+      .slice(0, MAX_ITEMS)
+      .map(function(p, i) {
+        var pack = parseInt(p.packCount, 10);
+        var candidateId = Number.isSafeInteger(p.id) && p.id > 0 ? p.id : (Date.now() + i);
+        while (usedIds.has(candidateId)) {
+          candidateId = Date.now() + i + fallbackSeq;
+          fallbackSeq += 1;
+        }
+        usedIds.add(candidateId);
+
+        var rawUnit = ['g', 'kg', 'ml', 'l', 'unit', 'pack'].indexOf(p.unit) !== -1 ? p.unit : 'kg';
+        if (rawUnit === 'pack') rawUnit = 'unit';
+
         return {
-          id: p.id,
-          name: p.name,
-          price: p.price,
-          qty: p.qty,
-          unit: p.unit,
-          packCount: p.packCount,
-          promoType: p.promoType,
-          promoVal: p.promoVal
+          id: candidateId,
+          name: typeof p.name === 'string' ? p.name.trim().slice(0, MAX_NAME_LEN) : '',
+          price: typeof p.price === 'string' || typeof p.price === 'number' ? String(p.price).slice(0, 20) : '',
+          qty: typeof p.qty === 'string' || typeof p.qty === 'number' ? String(p.qty).slice(0, 20) : '',
+          unit: rawUnit,
+          packCount: isNaN(pack) ? 1 : Math.max(1, Math.min(100, pack)),
+          promoType: ['none', 'percent', 'card', 'two_for_one', 'three_for_two'].indexOf(p.promoType) !== -1 ? p.promoType : 'none',
+          promoVal: typeof p.promoVal === 'string' || typeof p.promoVal === 'number' ? String(p.promoVal).slice(0, 20) : ''
         };
-      }),
-      percent: {
-        op: DEFAULT_STATE.percent.op,
-        v1: DEFAULT_STATE.percent.v1,
-        v2: DEFAULT_STATE.percent.v2,
-        round: DEFAULT_STATE.percent.round,
-        ndsMode: DEFAULT_STATE.percent.ndsMode,
-        ndsRate: DEFAULT_STATE.percent.ndsRate,
-        months: DEFAULT_STATE.percent.months,
-        compMode: DEFAULT_STATE.percent.compMode,
-        recentOps: []
-      }
-    };
+      });
+
+    if (validProds.length < 2) {
+      return createDefaultProducts('kg');
+    }
+    return validProds;
   }
 
   function sanitizeHistoryEntry(entry) {
@@ -114,6 +174,9 @@
       var parsedM = parseInt(entry.months, 10);
       clean.months = isNaN(parsedM) ? 12 : Math.max(1, Math.min(600, parsedM));
       clean.compMode = sanitizeCompMode(entry.compMode);
+      clean.monthlyAdd = (typeof entry.monthlyAdd === 'string' || typeof entry.monthlyAdd === 'number')
+        ? String(entry.monthlyAdd).slice(0, 20)
+        : '';
     }
     return clean;
   }
@@ -173,19 +236,39 @@
       }
 
       if (products.length < 2) {
-        products = [
-          { id: 1, name: '', price: '', qty: '', unit: targetUnit, packCount: 1, promoType: 'none', promoVal: '' },
-          { id: 2, name: '', price: '', qty: '', unit: targetUnit, packCount: 1, promoType: 'none', promoVal: '' }
-        ];
+        products = createDefaultProducts(targetUnit);
       }
 
+      var sanitizedProds = sanitizeProducts(products);
       var defaults = cloneDefaultState();
       var migrated = {
         version: 2,
         tab: legacyTab === 'percent' ? 'percent' : 'price',
         theme: 'dark',
+        fontScale: 'md',
+        priceDisplayScale: 'base',
+        activeListId: 'list-1',
         priceTargetQty: '',
-        products: products.slice(0, MAX_ITEMS),
+        products: sanitizedProds,
+        priceLists: [
+          {
+            id: 'list-1',
+            name: 'Список 1',
+            targetQty: '',
+            products: sanitizedProds.map(function(p) {
+              return {
+                id: p.id,
+                name: p.name,
+                price: p.price,
+                qty: p.qty,
+                unit: p.unit,
+                packCount: p.packCount,
+                promoType: p.promoType,
+                promoVal: p.promoVal
+              };
+            })
+          }
+        ],
         percent: defaults.percent
       };
 
@@ -209,34 +292,79 @@
   function validateState(state) {
     if (!state || typeof state !== 'object') return cloneDefaultState();
 
-    var defaults = cloneDefaultState();
     var validTab = state.tab === 'percent' ? 'percent' : 'price';
     var validTheme = ['dark', 'light', 'indigo', 'auto'].indexOf(state.theme) !== -1 ? state.theme : 'dark';
+    var validFontScale = sanitizeFontScale(state.fontScale);
+    var validDisplayScale = sanitizeDisplayScale(state.priceDisplayScale);
     var validTargetQty = (typeof state.priceTargetQty === 'string' || typeof state.priceTargetQty === 'number')
       ? String(state.priceTargetQty).slice(0, 20)
       : '';
 
-    var rawProds = Array.isArray(state.products) ? state.products : defaults.products;
-    var validProds = rawProds
-      .filter(function(p) { return p && typeof p === 'object' && !Array.isArray(p); })
-      .slice(0, MAX_ITEMS)
-      .map(function(p, i) {
-        var pack = parseInt(p.packCount, 10);
-        return {
-          id: Number.isSafeInteger(p.id) ? p.id : Date.now() + i,
-          name: typeof p.name === 'string' ? p.name.trim().slice(0, MAX_NAME_LEN) : '',
-          price: typeof p.price === 'string' || typeof p.price === 'number' ? String(p.price).slice(0, 20) : '',
-          qty: typeof p.qty === 'string' || typeof p.qty === 'number' ? String(p.qty).slice(0, 20) : '',
-          unit: ['g', 'kg', 'ml', 'l', 'unit', 'pack'].indexOf(p.unit) !== -1 ? p.unit : 'kg',
-          packCount: isNaN(pack) ? 1 : Math.max(1, Math.min(100, pack)),
-          promoType: ['none', 'percent', 'card', 'two_for_one', 'three_for_two'].indexOf(p.promoType) !== -1 ? p.promoType : 'none',
-          promoVal: typeof p.promoVal === 'string' || typeof p.promoVal === 'number' ? String(p.promoVal).slice(0, 20) : ''
-        };
-      });
+    var priceLists = [];
+    var activeListId = 'list-1';
 
-    if (validProds.length < 2) {
-      validProds = defaults.products;
+    if (Array.isArray(state.priceLists) && state.priceLists.length > 0) {
+      var usedListIds = new Set();
+      var seq = 1;
+      for (var i = 0; i < state.priceLists.length && priceLists.length < MAX_LISTS; i++) {
+        var rawList = state.priceLists[i];
+        if (!rawList || typeof rawList !== 'object' || Array.isArray(rawList)) continue;
+        var listId = (typeof rawList.id === 'string' && rawList.id.trim())
+          ? rawList.id.trim().slice(0, 24)
+          : ('list-' + (priceLists.length + 1));
+        while (usedListIds.has(listId)) {
+          listId = 'list-' + (priceLists.length + 1 + seq);
+          seq += 1;
+        }
+        usedListIds.add(listId);
+
+        var listName = (typeof rawList.name === 'string' && rawList.name.trim())
+          ? rawList.name.trim().slice(0, MAX_LIST_NAME_LEN)
+          : ('Список ' + (priceLists.length + 1));
+        var listTargetQty = (typeof rawList.targetQty === 'string' || typeof rawList.targetQty === 'number')
+          ? String(rawList.targetQty).slice(0, 20)
+          : '';
+        var listProds = sanitizeProducts(rawList.products);
+
+        priceLists.push({
+          id: listId,
+          name: listName,
+          targetQty: listTargetQty,
+          products: listProds
+        });
+      }
     }
+
+    if (priceLists.length === 0) {
+      var legacyProds = sanitizeProducts(state.products);
+      priceLists = [
+        {
+          id: 'list-1',
+          name: 'Список 1',
+          targetQty: validTargetQty,
+          products: legacyProds
+        }
+      ];
+      activeListId = 'list-1';
+    } else {
+      var requestedActive = typeof state.activeListId === 'string' ? state.activeListId.trim() : '';
+      var matched = priceLists.find(function(l) { return l.id === requestedActive; });
+      activeListId = matched ? matched.id : priceLists[0].id;
+    }
+
+    var activeList = priceLists.find(function(l) { return l.id === activeListId; }) || priceLists[0];
+    var syncedProds = activeList.products.map(function(p) {
+      return {
+        id: p.id,
+        name: p.name,
+        price: p.price,
+        qty: p.qty,
+        unit: p.unit,
+        packCount: p.packCount,
+        promoType: p.promoType,
+        promoVal: p.promoVal
+      };
+    });
 
     var rawPct = (state.percent && typeof state.percent === 'object') ? state.percent : {};
     var rawOp = String(rawPct.op || '1');
@@ -251,6 +379,9 @@
       ndsRate: sanitizeNdsRate(rawPct.ndsRate, 22),
       months: isNaN(parsedMonths) ? 12 : Math.max(1, Math.min(600, parsedMonths)),
       compMode: sanitizeCompMode(rawPct.compMode),
+      monthlyAdd: (typeof rawPct.monthlyAdd === 'string' || typeof rawPct.monthlyAdd === 'number')
+        ? String(rawPct.monthlyAdd).slice(0, 20)
+        : '',
       recentOps: sanitizeRecentOps(rawPct.recentOps)
     };
 
@@ -258,8 +389,12 @@
       version: 2,
       tab: validTab,
       theme: validTheme,
-      priceTargetQty: validTargetQty,
-      products: validProds,
+      fontScale: validFontScale,
+      priceDisplayScale: validDisplayScale,
+      activeListId: activeListId,
+      priceTargetQty: activeList.targetQty,
+      products: syncedProds,
+      priceLists: priceLists,
       percent: validPct
     };
   }
@@ -289,16 +424,17 @@
    * Saves state to storage with quota error protection
    */
   StorageManager.saveState = function(state) {
+    var validated = validateState(state);
+    var serialized = JSON.stringify(validated);
     try {
-      var validated = validateState(state);
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(validated));
+      localStorage.setItem(STORAGE_KEY, serialized);
       return true;
     } catch (e) {
-      if (e.name === 'QuotaExceededError') {
+      if (e && e.name === 'QuotaExceededError') {
         console.warn('[Storage] Quota exceeded, clearing history');
         try {
           localStorage.removeItem(HISTORY_KEY);
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(validateState(state)));
+          localStorage.setItem(STORAGE_KEY, serialized);
           return true;
         } catch (e2) {
           console.error('[Storage] Failed to save even after clearing history', e2);
@@ -329,7 +465,8 @@
           top.ndsMode === cleanEntry.ndsMode &&
           top.ndsRate === cleanEntry.ndsRate &&
           top.months === cleanEntry.months &&
-          top.compMode === cleanEntry.compMode
+          top.compMode === cleanEntry.compMode &&
+          top.monthlyAdd === cleanEntry.monthlyAdd
         ) {
           return;
         }

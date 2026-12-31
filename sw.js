@@ -4,15 +4,15 @@
  * destination-aware offline fallbacks, canonical cache keys, and SKIP_WAITING update lifecycle.
  */
 
-const APP_VERSION = '2.5.1';
+const APP_VERSION = '2.6.0';
 const CACHE_PREFIX = 'price-v';
 const CACHE_NAME = CACHE_PREFIX + APP_VERSION;
 
-const STATIC_ASSETS = [
-  './',
+const CORE_ASSETS = [
   './index.html',
   './css/app.css',
   './js/theme-init.js',
+  './js/utils.js',
   './js/calc-core.js',
   './js/storage.js',
   './js/ui-price.js',
@@ -20,16 +20,24 @@ const STATIC_ASSETS = [
   './js/app.js',
   './manifest.json',
   './icons/icon.svg',
-  './icons/icon-maskable.svg',
-  './icons/icon-maskable-512.png',
+  './icons/icon-maskable.svg'
+];
+
+const OPTIONAL_ICON_ASSETS = [
   './icons/icon-192.png',
-  './icons/icon-512.png'
+  './icons/icon-512.png',
+  './icons/icon-maskable-512.png',
+  './icons/apple-touch-icon-180.png'
 ];
 
 self.addEventListener('install', event => {
   event.waitUntil(
     caches.open(CACHE_NAME).then(cache => {
-      return cache.addAll(STATIC_ASSETS);
+      return cache.addAll(CORE_ASSETS).then(() => {
+        return Promise.allSettled(
+          OPTIONAL_ICON_ASSETS.map(url => cache.add(url))
+        );
+      });
     })
   );
 });
@@ -53,9 +61,9 @@ function isCacheableSameOrigin(res, reqUrl) {
 }
 
 function getCanonicalCacheKey(req, reqUrl) {
-  if (!reqUrl.searchParams.has('t')) return req;
+  if (reqUrl.origin !== self.location.origin || !reqUrl.search) return req;
   const cleanUrl = new URL(reqUrl.href);
-  cleanUrl.searchParams.delete('t');
+  cleanUrl.search = '';
   return new Request(cleanUrl.toString(), { method: 'GET' });
 }
 

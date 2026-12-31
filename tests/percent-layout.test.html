@@ -3,11 +3,15 @@
 <head>
   <meta charset="UTF-8">
   <title>Percent Layout & Clear Verification</title>
+  <link rel="stylesheet" href="../css/app.css">
 </head>
 <body>
   <h1>Running Percent Layout Verification...</h1>
-  <div id="test-container" style="width: 375px; margin: 0 auto;"></div>
+  <div id="test-container" style="width: 375px; margin: 0 auto;">
+    <section class="tab-panel active" id="panelPercent"></section>
+  </div>
 
+  <script src="../js/utils.js"></script>
   <script src="../js/calc-core.js"></script>
   <script src="../js/storage.js"></script>
   <script src="../js/ui-percent.js"></script>
@@ -28,7 +32,8 @@
         }
       }
 
-      var cont = document.getElementById('test-container');
+      var outerCont = document.getElementById('test-container');
+      var cont = document.getElementById('panelPercent');
       var testState = {
         percent: { op: '1', v1: '', v2: '', round: 2, ndsMode: 1 }
       };
@@ -85,9 +90,66 @@
       assert('Op 10 Label 2 is Наценка', lbl2 && lbl2.textContent === 'Наценка');
 
       /* 4. Check that container height fits well within mobile screen budget */
-      // Total height of the percent tab cards should be <= 450px
+      // Total height of the percent tab cards should be <= 500px on op=10
       var totalH = cont.offsetHeight;
       assert('Percent tab rendered height is compact (' + totalH + 'px <= 500px)', totalH <= 500, totalH + 'px');
+
+      /* 5. Layout assertions at 320px width & addon padding-right (AC-5) */
+      outerCont.style.width = '320px';
+      var totalH320 = cont.offsetHeight;
+      assert('Percent tab height at 320px on op=10 <= 500px (' + totalH320 + 'px)', totalH320 <= 500, totalH320 + 'px');
+
+      var wrap1 = document.getElementById('pctIn1Wrapper');
+      assert('pctIn1Wrapper has .has-addon on op=10', wrap1 && wrap1.classList.contains('has-addon'));
+      var padRight = parseFloat(window.getComputedStyle(in1).paddingRight || '0');
+      assert('.input-with-addon.has-addon .app-input padding-right >= 24px (' + padRight + 'px)', padRight >= 24, padRight + 'px');
+
+      // Check СЕБЕСТОИМОСТЬ does not break into single orphan letter (and fits horizontally)
+      var labelOverflow = lbl1.scrollWidth > lbl1.clientWidth + 1;
+      assert('Op 10 lbl1 (СЕБЕСТОИМОСТЬ) has no horizontal clip at 320px', !labelOverflow,
+        'scrollWidth=' + lbl1.scrollWidth + ', clientWidth=' + lbl1.clientWidth);
+
+      var lineStrings = [];
+      if (lbl1.firstChild && lbl1.firstChild.nodeType === 3) {
+        var text = lbl1.firstChild.textContent;
+        var curTop = null;
+        var curLine = '';
+        for (var ci = 0; ci < text.length; ci++) {
+          var range = document.createRange();
+          range.setStart(lbl1.firstChild, ci);
+          range.setEnd(lbl1.firstChild, ci + 1);
+          var rects = range.getClientRects();
+          if (rects && rects.length > 0) {
+            var top = Math.round(rects[0].top);
+            if (curTop === null || Math.abs(top - curTop) <= 2) {
+              curTop = top;
+              curLine += text.charAt(ci);
+            } else {
+              lineStrings.push(curLine);
+              curTop = top;
+              curLine = text.charAt(ci);
+            }
+          }
+        }
+        if (curLine) lineStrings.push(curLine);
+      }
+      var hasOrphanChar = lineStrings.some(function(ln) { return ln.trim().length === 1; });
+      assert('СЕБЕСТОИМОСТЬ does not break into single orphan letter at 320px', !hasOrphanChar,
+        'lines=' + JSON.stringify(lineStrings));
+
+      // Verify Op 11 monthlyAdd & depositSchedule visibility toggle cleanly
+      var monthlyAddRow = document.getElementById('pctMonthlyAddRow');
+      var depositSchedule = document.getElementById('pctDepositSchedule');
+      assert('monthlyAddRow & depositSchedule hidden on op=10', monthlyAddRow.hidden === true && depositSchedule.hidden === true);
+      opSelect.value = '11';
+      opSelect.dispatchEvent(new Event('change'));
+      assert('monthlyAddRow visible on op=11', monthlyAddRow.hidden === false);
+      in1.value = '1000';
+      in1.dispatchEvent(new Event('input'));
+      in2.value = '12';
+      in2.dispatchEvent(new Event('input'));
+      window.UiPercent.calculate(true);
+      assert('depositSchedule visible on op=11 after calc', depositSchedule.hidden === false);
 
       /* Print results */
       var outPre = document.createElement('pre');

@@ -1,5 +1,5 @@
 /**
- * Pure Mathematical & Business Logic Engine for Price & Percent Calculator
+ * Pure Mathematical & Business Logic Engine for Price & Percent Calculator (Calc+ v2.6.0)
  * Zero DOM, Zero Storage dependencies. Fully testable in any environment.
  */
 (function(root) {
@@ -7,6 +7,7 @@
 
   var CalcCore = {};
   var numberFormatCache = new Map();
+  var MAX_EXPR_OPERANDS = 12;
 
   function getNumberFormatter(decimals) {
     if (numberFormatCache.has(decimals)) {
@@ -39,6 +40,10 @@
     return CalcCore.formatNum(val, targetDecimals);
   }
 
+  function normalizeZero(n) {
+    return Object.is(n, -0) || n === 0 ? 0 : n;
+  }
+
   /**
    * Safely parses user string input into a valid float.
    * Handles commas, spaces, NBSP, normalizes -0 to +0, and rejects invalid formats.
@@ -47,14 +52,187 @@
     if (val === null || val === undefined) return NaN;
     if (typeof val === 'number') {
       if (!isFinite(val)) return NaN;
-      return Object.is(val, -0) || val === 0 ? 0 : val;
+      return normalizeZero(val);
     }
     var s = String(val).trim().replace(/\u00A0/g, '').replace(/\s+/g, '').replace(',', '.');
     if (!s || !/^-?\d+(\.\d+)?([eE][+-]?\d+)?$/.test(s)) return NaN;
     var n = parseFloat(s);
     if (!isFinite(n)) return NaN;
-    return Object.is(n, -0) || n === 0 ? 0 : n;
+    return normalizeZero(n);
   };
+
+  /**
+   * Safe arithmetic expression evaluator using tokenizer + recursive-descent parser.
+   * Supports +, -, *, /, ×, ÷, − with * and / precedence over + and -, unary +/-,
+   * comma/space/NBSP normalization, and max 12 numeric operands. No eval/Function.
+   */
+  CalcCore.evalSimpleExpr = function(str) {
+    if (str === null || str === undefined) return NaN;
+    if (typeof str === 'number') {
+      return isFinite(str) ? normalizeZero(str) : NaN;
+    }
+
+    var s = String(str)
+      .trim()
+      .replace(/[\u00A0\u202F]/g, '')
+      .replace(/\s+/g, '')
+      .replace(/,/g, '.')
+      .replace(/×/g, '*')
+      .replace(/÷/g, '/')
+      .replace(/−/g, '-');
+
+    if (!s || !/^[0-9.+\-*/]+$/.test(s)) {
+      return NaN;
+    }
+
+    var tokens = [];
+    var operandCount = 0;
+    var i = 0;
+
+    while (i < s.length) {
+      var ch = s.charAt(i);
+      if (ch === '+' || ch === '-' || ch === '*' || ch === '/') {
+        tokens.push({ type: 'op', val: ch });
+        i += 1;
+      } else if ((ch >= '0' && ch <= '9') || ch === '.') {
+        var start = i;
+        while (i < s.length) {
+          var c = s.charAt(i);
+          if ((c >= '0' && c <= '9') || c === '.') {
+            i += 1;
+          } else {
+            break;
+          }
+        }
+        var numStr = s.slice(start, i);
+        if (!/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(numStr)) {
+          return NaN;
+        }
+        var numVal = parseFloat(numStr);
+        if (!isFinite(numVal)) return NaN;
+        operandCount += 1;
+        if (operandCount > MAX_EXPR_OPERANDS) return NaN;
+        tokens.push({ type: 'num', val: numVal });
+      } else {
+        return NaN;
+      }
+    }
+
+    if (!tokens.length || operandCount === 0) return NaN;
+
+    var pos = 0;
+    var parseFailed = false;
+
+    function peek() {
+      return pos < tokens.length ? tokens[pos] : null;
+    }
+
+    function consume() {
+      var tok = tokens[pos];
+      pos += 1;
+      return tok;
+    }
+
+    function parseFactor() {
+      var tok = peek();
+      if (!tok) {
+        parseFailed = true;
+        return NaN;
+      }
+      if (tok.type === 'op' && (tok.val === '+' || tok.val === '-')) {
+        consume();
+        var numTok = peek();
+        if (!numTok || numTok.type !== 'num') {
+          parseFailed = true;
+          return NaN;
+        }
+        consume();
+        return tok.val === '-' ? -numTok.val : numTok.val;
+      }
+      if (tok.type === 'num') {
+        consume();
+        return tok.val;
+      }
+      parseFailed = true;
+      return NaN;
+    }
+
+    function parseTerm() {
+      var left = parseFactor();
+      if (parseFailed || !isFinite(left)) return NaN;
+      while (!parseFailed) {
+        var tok = peek();
+        if (!tok || tok.type !== 'op' || (tok.val !== '*' && tok.val !== '/')) break;
+        consume();
+        var right = parseFactor();
+        if (parseFailed || !isFinite(right)) return NaN;
+        if (tok.val === '/') {
+          if (right === 0) {
+            parseFailed = true;
+            return NaN;
+          }
+          left = left / right;
+        } else {
+          left = left * right;
+        }
+        if (!isFinite(left)) {
+          parseFailed = true;
+          return NaN;
+        }
+      }
+      return left;
+    }
+
+    function parseExpr() {
+      var left = parseTerm();
+      if (parseFailed || !isFinite(left)) return NaN;
+      while (!parseFailed) {
+        var tok = peek();
+        if (!tok || tok.type !== 'op' || (tok.val !== '+' && tok.val !== '-')) break;
+        consume();
+        var right = parseTerm();
+        if (parseFailed || !isFinite(right)) return NaN;
+        left = tok.val === '+' ? left + right : left - right;
+        if (!isFinite(left)) {
+          parseFailed = true;
+          return NaN;
+        }
+      }
+      return left;
+    }
+
+    var result = parseExpr();
+    if (parseFailed || pos !== tokens.length || !isFinite(result)) {
+      return NaN;
+    }
+    return normalizeZero(result);
+  };
+
+  /**
+   * Smart internal parser for UI & calculation entrypoints:
+   * accepts strict parseNum, leading '+', leading '.5'/'.5', optional trailing ₽/%,
+   * or safe arithmetic expressions via evalSimpleExpr.
+   */
+  function parseSmartInput(val) {
+    var strict = CalcCore.parseNum(val);
+    if (!isNaN(strict)) return strict;
+    if (val === null || val === undefined || typeof val === 'number') return NaN;
+
+    var s = String(val)
+      .trim()
+      .replace(/[\u00A0\u202F]/g, '')
+      .replace(/\s+/g, '')
+      .replace(/[₽%]$/, '');
+    if (!s) return NaN;
+
+    var normalized = s.replace(/,/g, '.');
+    if (/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(normalized)) {
+      var n = parseFloat(normalized);
+      return isFinite(n) ? normalizeZero(n) : NaN;
+    }
+
+    return CalcCore.evalSimpleExpr(s);
+  }
 
   /**
    * Accurate half-up rounding (half away from zero) using shortest decimal
@@ -161,18 +339,18 @@
    * Computes effective price after applying any discounts or promo campaigns.
    */
   CalcCore.calcEffectivePrice = function(price, promoType, promoVal) {
-    var p = CalcCore.parseNum(price);
+    var p = parseSmartInput(price);
     if (isNaN(p) || p <= 0) return 0;
     if (!promoType || promoType === 'none') return p;
 
     if (promoType === 'percent') {
-      var disc = CalcCore.parseNum(promoVal);
+      var disc = parseSmartInput(promoVal);
       if (isNaN(disc) || disc <= 0) return p;
       if (disc >= 100) return 0;
       return p * (1 - disc / 100);
     }
     if (promoType === 'card') {
-      var cardPrice = CalcCore.parseNum(promoVal);
+      var cardPrice = parseSmartInput(promoVal);
       if (isNaN(cardPrice) || cardPrice <= 0) return p;
       return cardPrice;
     }
@@ -189,10 +367,10 @@
    * Computes unit price for a single item normalized to standard base unit (kg, l, or unit).
    */
   CalcCore.calcItemUnitPrice = function(item) {
-    var rawPrice = CalcCore.parseNum(item.price);
-    var rawQty = CalcCore.parseNum(item.qty);
-    var packCount = CalcCore.parseNum(item.packCount) || 1;
-    if (packCount <= 0) packCount = 1;
+    var rawPrice = parseSmartInput(item.price);
+    var rawQty = parseSmartInput(item.qty);
+    var packCount = parseSmartInput(item.packCount);
+    if (isNaN(packCount) || packCount <= 0) packCount = 1;
 
     if (isNaN(rawPrice) || isNaN(rawQty) || rawPrice <= 0 || rawQty <= 0) {
       return { valid: false, unitPrice: 0, baseUnit: '', display: '—' };
@@ -310,7 +488,7 @@
       return { valid: false, reason: 'Нужно минимум 2 совместимых товара для расчёта экономии' };
     }
 
-    var targetQty = CalcCore.parseNum(targetQtyStr);
+    var targetQty = parseSmartInput(targetQtyStr);
     if (isNaN(targetQty) || targetQty <= 0) {
       return { valid: false, reason: 'Укажите положительный целевой объём' };
     }
@@ -373,6 +551,136 @@
   };
 
   /**
+   * Simulates month-by-month deposit growth with optional monthly replenishment.
+   * Modes:
+   * - 'monthly': monthly capitalization
+   * - 'yearly': annual capitalization on k % 12 === 0 + linear remainder on k === m
+   * - 'simple': simple interest on invested capital paid at end of term (no fake compounding)
+   */
+  CalcCore.calcDepositSchedule = function(principal, rate, months, compMode, monthlyAdd) {
+    var p = typeof principal === 'number' ? principal : parseSmartInput(principal);
+    if (!isFinite(p) || p < 0) {
+      return { error: 'Сумма вклада не может быть отрицательной' };
+    }
+
+    var rPct = typeof rate === 'number' ? rate : parseSmartInput(rate);
+    if (!isFinite(rPct)) {
+      return { error: 'Некорректная процентная ставка' };
+    }
+
+    var m = 12;
+    if (months !== undefined && months !== null && months !== '') {
+      if (typeof months !== 'number' || !isFinite(months) || months <= 0) {
+        return { error: 'Срок вклада должен быть целым числом больше 0 месяцев' };
+      }
+      if (!Number.isInteger(months)) {
+        return { error: 'Срок вклада должен быть целым числом месяцев' };
+      }
+      m = months;
+    }
+    if (m > 600) {
+      return { error: 'Срок не может превышать 600 месяцев' };
+    }
+
+    var mode = 'monthly';
+    if (compMode !== undefined && compMode !== null && compMode !== '') {
+      if (['monthly', 'yearly', 'simple'].indexOf(compMode) === -1) {
+        return { error: 'Некорректный режим капитализации' };
+      }
+      mode = compMode;
+    }
+
+    var add = 0;
+    if (monthlyAdd !== undefined && monthlyAdd !== null && String(monthlyAdd).trim() !== '') {
+      add = typeof monthlyAdd === 'number' ? monthlyAdd : parseSmartInput(monthlyAdd);
+      if (!isFinite(add) || add < 0) {
+        return { error: 'Ежемесячное пополнение не может быть отрицательным' };
+      }
+    }
+
+    if (mode === 'yearly') {
+      if (rPct <= -100) return { error: 'Ставка не может быть ≤ −100%' };
+    } else {
+      if (rPct <= -1200) return { error: 'Ставка не может быть ≤ −1200%' };
+    }
+
+    var r = rPct / 100;
+    var balance = p;
+    var invested = p;
+    var accrued = 0;
+    var schedule = [];
+
+    for (var k = 1; k <= m; k++) {
+      if (k > 1 && add > 0) {
+        balance += add;
+        invested += add;
+      }
+
+      if (mode === 'monthly') {
+        balance += balance * (r / 12);
+      } else if (mode === 'yearly') {
+        accrued += balance * (r / 12);
+        if (k % 12 === 0 || k === m) {
+          balance += accrued;
+          accrued = 0;
+        }
+      } else {
+        accrued += invested * (r / 12);
+        if (k === m) {
+          balance += accrued;
+          accrued = 0;
+        }
+      }
+
+      var curTotal = balance + accrued;
+      var curInterest = curTotal - invested;
+      if (!isFinite(curTotal) || !isFinite(curInterest) || curTotal < 0) {
+        return {
+          error: curTotal < 0
+            ? 'Итоговая доходность не может быть ниже −100%'
+            : 'Результат слишком велик (переполнение)'
+        };
+      }
+
+      schedule.push({
+        month: k,
+        invested: invested,
+        interest: curInterest,
+        balance: curTotal
+      });
+    }
+
+    var total = balance + accrued;
+    var totalInvested = invested;
+    var totalInterest = total - totalInvested;
+
+    var effectiveRate = mode === 'monthly'
+      ? (Math.pow(1 + r / 12, 12) - 1) * 100
+      : rPct;
+    effectiveRate = normalizeZero(effectiveRate);
+
+    if (!isFinite(total) || !isFinite(effectiveRate)) {
+      return { error: 'Результат слишком велик (переполнение)' };
+    }
+
+    var periodYieldPct = totalInvested > 0
+      ? ((total - totalInvested) / totalInvested) * 100
+      : 0;
+
+    return {
+      total: normalizeZero(total),
+      totalInvested: normalizeZero(totalInvested),
+      totalInterest: normalizeZero(totalInterest),
+      effectiveRate: effectiveRate,
+      periodYieldPct: normalizeZero(periodYieldPct),
+      compMode: mode,
+      months: m,
+      monthlyAdd: add,
+      schedule: schedule
+    };
+  };
+
+  /**
    * Percent Operations (12 Operations with Step-by-Step Explanations)
    */
   CalcCore.PERCENT_OPERATIONS = {
@@ -384,10 +692,7 @@
       label2: 'Число',
       addon2: '',
       placeholder2: '0',
-      p1: 'Процент (%)',
-      p2: 'Число',
       sep: '% от',
-      end: '',
       calc: function(v1, v2, decimals) {
         var d = typeof decimals === 'number' && isFinite(decimals) ? decimals : 2;
         var r = (v1 / 100) * v2;
@@ -410,10 +715,7 @@
       label2: 'Число 2 (база)',
       addon2: '',
       placeholder2: '0',
-      p1: 'Число 1',
-      p2: 'Число 2',
       sep: 'от',
-      end: '',
       calc: function(v1, v2, decimals) {
         if (v2 === 0) return { error: 'Деление на ноль невозможно (второе число = 0)' };
         var d = typeof decimals === 'number' && isFinite(decimals) ? decimals : 2;
@@ -437,10 +739,7 @@
       label2: '+ Процент',
       addon2: '%',
       placeholder2: '0',
-      p1: 'Число',
-      p2: 'Процент (%)',
       sep: '+',
-      end: '%',
       calc: function(v1, v2, decimals) {
         var d = typeof decimals === 'number' && isFinite(decimals) ? decimals : 2;
         var delta = (v1 * v2) / 100;
@@ -464,10 +763,7 @@
       label2: '− Процент',
       addon2: '%',
       placeholder2: '0',
-      p1: 'Число',
-      p2: 'Процент (%)',
       sep: '−',
-      end: '%',
       calc: function(v1, v2, decimals) {
         var d = typeof decimals === 'number' && isFinite(decimals) ? decimals : 2;
         var delta = (v1 * v2) / 100;
@@ -491,10 +787,7 @@
       label2: 'Число 2 (база)',
       addon2: '',
       placeholder2: '0',
-      p1: 'Число 1',
-      p2: 'Число 2',
       sep: 'больше чем',
-      end: '',
       calc: function(v1, v2, decimals) {
         if (v2 === 0) return { error: 'Деление на ноль невозможно (второе число = 0)' };
         var d = typeof decimals === 'number' && isFinite(decimals) ? decimals : 2;
@@ -521,10 +814,7 @@
       label2: 'Число 2 (база)',
       addon2: '',
       placeholder2: '0',
-      p1: 'Число 1',
-      p2: 'Число 2',
       sep: 'меньше чем',
-      end: '',
       calc: function(v1, v2, decimals) {
         if (v2 === 0) return { error: 'Деление на ноль невозможно (второе число = 0)' };
         var d = typeof decimals === 'number' && isFinite(decimals) ? decimals : 2;
@@ -540,7 +830,7 @@
           formula: '((' + f2 + ' − ' + f1 + ') / ' + denomLabel + ') × 100% = ' + formatted + '%',
           step: r >= 0
             ? 'Уменьшение от ' + f2 + ' до ' + f1
-            : 'Увеличение от ' + f2 + ' до ' + f1 + ' (на ' + CalcCore.formatNum(Math.abs(r), d) + '%)'
+            : 'Увеличение от ' + f2 + ' до ' + f1 + ' (число 1 больше базы на ' + CalcCore.formatNum(Math.abs(r), d) + '%)'
         };
       }
     },
@@ -552,10 +842,7 @@
       label2: 'Доля (%)',
       addon2: '%',
       placeholder2: '0',
-      p1: 'Число',
-      p2: 'Процент (%)',
       sep: 'это',
-      end: '%',
       calc: function(v1, v2, decimals) {
         if (v2 === 0) return { error: 'Процент не может быть равен 0' };
         var d = typeof decimals === 'number' && isFinite(decimals) ? decimals : 2;
@@ -579,10 +866,7 @@
       label2: 'Стало',
       addon2: '',
       placeholder2: '0',
-      p1: 'Было',
-      p2: 'Стало',
       sep: '→',
-      end: '',
       calc: function(v1, v2, decimals) {
         if (v1 === 0) return { error: 'Начальное значение не может быть равно 0' };
         var d = typeof decimals === 'number' && isFinite(decimals) ? decimals : 2;
@@ -607,18 +891,14 @@
       label2: 'Режим расчёта',
       addon2: '',
       placeholder2: '',
-      p1: 'Сумма (₽)',
-      p2: 'Режим',
       sep: 'расчёт',
-      end: '',
-      isCustomMode: true,
       calc: function(sum, mode, decimals, vatRateOpt) {
         if (sum < 0) return { error: 'Сумма не может быть отрицательной' };
         if (mode !== 1 && mode !== 2) return { error: 'Некорректный режим расчёта НДС' };
 
         var rate = 20;
         if (vatRateOpt !== undefined && vatRateOpt !== null && vatRateOpt !== '') {
-          rate = typeof vatRateOpt === 'number' ? vatRateOpt : CalcCore.parseNum(vatRateOpt);
+          rate = typeof vatRateOpt === 'number' ? vatRateOpt : parseSmartInput(vatRateOpt);
           if (!isFinite(rate) || rate <= 0 || rate > 100) {
             return { error: 'Ставка НДС должна быть больше 0 и не превышать 100%' };
           }
@@ -658,12 +938,9 @@
       label2: 'Наценка',
       addon2: '%',
       placeholder2: '0',
-      p1: 'Себестоимость (₽)',
-      p2: 'Наценка (%)',
       sep: 'с наценкой',
-      end: '%',
       calc: function(cost, markup, decimals) {
-        if (cost < 0) return { error: 'Себестоимость не может быть отрицательной' };
+        if (cost <= 0) return { error: 'Себестоимость должна быть больше нуля' };
         if (markup <= -100) return { error: 'Наценка должна быть больше −100%' };
         var d = typeof decimals === 'number' && isFinite(decimals) ? decimals : 2;
         var price = cost * (1 + markup / 100);
@@ -685,84 +962,66 @@
       label2: 'Ставка / год',
       addon2: '%',
       placeholder2: '0',
-      p1: 'Сумма (₽)',
-      p2: 'Ставка (% год)',
       sep: 'под',
-      end: '%',
       calc: function(principal, rate, opt3, decimals) {
-        if (principal < 0) return { error: 'Сумма вклада не может быть отрицательной' };
-
-        var m = 12;
+        var rawMonths;
         var compMode = 'monthly';
-        var rawMonths = undefined;
+        var monthlyAdd = 0;
 
         if (opt3 !== null && typeof opt3 === 'object' && !Array.isArray(opt3)) {
           if ('compMode' in opt3 && opt3.compMode !== undefined && opt3.compMode !== null && opt3.compMode !== '') {
-            if (['monthly', 'yearly', 'simple'].indexOf(opt3.compMode) === -1) {
-              return { error: 'Некорректный режим капитализации' };
-            }
             compMode = opt3.compMode;
           }
           if ('months' in opt3 && opt3.months !== undefined && opt3.months !== null && opt3.months !== '') {
             rawMonths = opt3.months;
           }
+          if ('monthlyAdd' in opt3 && opt3.monthlyAdd !== undefined && opt3.monthlyAdd !== null && String(opt3.monthlyAdd).trim() !== '') {
+            monthlyAdd = typeof opt3.monthlyAdd === 'number'
+              ? opt3.monthlyAdd
+              : parseSmartInput(opt3.monthlyAdd);
+            if (isNaN(monthlyAdd)) {
+              return { error: 'Некорректное ежемесячное пополнение' };
+            }
+          }
         } else if (opt3 !== undefined && opt3 !== null && opt3 !== '') {
           rawMonths = opt3;
         }
 
-        if (rawMonths !== undefined) {
-          if (typeof rawMonths !== 'number' || !isFinite(rawMonths) || rawMonths <= 0) {
-            return { error: 'Срок вклада должен быть целым числом больше 0 месяцев' };
-          }
-          if (!Number.isInteger(rawMonths)) {
-            return { error: 'Срок вклада должен быть целым числом месяцев' };
-          }
-          m = rawMonths;
-        }
-        if (m > 600) return { error: 'Срок не может превышать 600 месяцев' };
+        var sim = CalcCore.calcDepositSchedule(principal, rate, rawMonths, compMode, monthlyAdd);
+        if (sim.error) return sim;
 
         var d = typeof decimals === 'number' && isFinite(decimals) ? decimals : 2;
-        var total;
-        var effRate;
-        var modeLabel;
+        var modeLabel = sim.compMode === 'yearly'
+          ? 'Капитализация ежегодно'
+          : (sim.compMode === 'simple' ? 'Простые проценты' : 'Капитализация ежемесячно');
 
-        if (compMode === 'yearly') {
-          if (rate <= -100) return { error: 'Ставка не может быть ≤ −100%' };
-          total = principal * Math.pow(1 + rate / 100, m / 12);
-          effRate = rate;
-          modeLabel = 'Капитализация ежегодно';
-        } else if (compMode === 'simple') {
-          if (rate <= -1200) return { error: 'Ставка не может быть ≤ −1200%' };
-          var factor = 1 + (rate / 100) * (m / 12);
-          if (factor < 0) return { error: 'Итоговая доходность не может быть ниже −100%' };
-          total = principal * factor;
-          effRate = factor > 0 ? (Math.pow(factor, 12 / m) - 1) * 100 : -100;
-          modeLabel = 'Простые проценты';
-        } else {
-          if (rate <= -1200) return { error: 'Ставка не может быть ≤ −1200%' };
-          var monthlyRate = (rate / 100) / 12;
-          total = principal * Math.pow(1 + monthlyRate, m);
-          effRate = (Math.pow(1 + monthlyRate, 12) - 1) * 100;
-          modeLabel = 'Капитализация ежемесячно';
-        }
-
-        if (!isFinite(total) || !isFinite(effRate)) {
-          return { error: 'Результат слишком велик (переполнение)' };
-        }
-        if (Object.is(effRate, -0) || effRate === 0) effRate = 0;
-
-        var interest = total - principal;
-        var interestPrefix = interest >= 0 ? '+' : '';
+        var interestPrefix = sim.totalInterest >= 0 ? '+' : '';
         var rateStr = fmtOperand(rate, d);
-        var effStr = CalcCore.formatNum(effRate, d);
+        var effStr = CalcCore.formatNum(sim.effectiveRate, d);
+
+        var formulaParts = [];
+        if (sim.monthlyAdd > 0) {
+          formulaParts.push('Внесено: ' + CalcCore.formatNum(sim.totalInvested, d) + ' ₽');
+        }
+        formulaParts.push('Доход: ' + interestPrefix + CalcCore.formatNum(sim.totalInterest, d) + ' ₽');
+        formulaParts.push('Итог через ' + sim.months + ' мес: ' + CalcCore.formatNum(sim.total, d) + ' ₽');
+        formulaParts.push('Эфф. ставка: ' + effStr + '%');
+
+        var addNote = sim.monthlyAdd > 0
+          ? ', пополнение ' + CalcCore.formatNum(sim.monthlyAdd, d) + ' ₽/мес.'
+          : '';
 
         return {
-          res: total,
-          effectiveRate: effRate,
-          compMode: compMode,
-          display: CalcCore.formatNum(total, d) + ' ₽',
-          formula: 'Доход: ' + interestPrefix + CalcCore.formatNum(interest, d) + ' ₽ | Итог через ' + m + ' мес: ' + CalcCore.formatNum(total, d) + ' ₽ | Эфф. ставка: ' + effStr + '%',
-          step: modeLabel + ' под ' + rateStr + '% годовых за ' + m + ' мес. (эфф. ставка ' + effStr + '% год.)'
+          res: sim.total,
+          effectiveRate: sim.effectiveRate,
+          totalInvested: sim.totalInvested,
+          totalInterest: sim.totalInterest,
+          periodYieldPct: sim.periodYieldPct,
+          compMode: sim.compMode,
+          schedule: sim.schedule,
+          display: CalcCore.formatNum(sim.total, d) + ' ₽',
+          formula: formulaParts.join(' | '),
+          step: modeLabel + ' под ' + rateStr + '% годовых за ' + sim.months + ' мес. (эфф. ставка ' + effStr + '% год.' + addNote + ')'
         };
       }
     },
@@ -774,10 +1033,7 @@
       label2: 'Новая цена',
       addon2: '₽',
       placeholder2: '0',
-      p1: 'Старая цена',
-      p2: 'Новая цена',
       sep: '→',
-      end: '',
       calc: function(oldPrice, newPrice, decimals) {
         if (oldPrice <= 0) return { error: 'Старая цена должна быть больше нуля' };
         if (newPrice < 0) return { error: 'Новая цена не может быть отрицательной' };
@@ -807,7 +1063,7 @@
   /**
    * Helper to execute a percent operation by ID with arguments.
    * For op '9', opt3 can be a VAT rate number or { vatRate } (defaults to 20 when omitted).
-   * For op '11', opt3 can be months number or { months, compMode }.
+   * For op '11', opt3 can be months number or { months, compMode, monthlyAdd }.
    */
   CalcCore.calcPercent = function(opId, v1Str, v2Str, roundDecimals, opt3) {
     var opKey = String(opId);
@@ -817,8 +1073,8 @@
     var op = CalcCore.PERCENT_OPERATIONS[opKey];
     if (!op || typeof op.calc !== 'function') return { error: 'Неизвестная операция' };
 
-    var v1 = CalcCore.parseNum(v1Str);
-    var v2 = CalcCore.parseNum(v2Str);
+    var v1 = parseSmartInput(v1Str);
+    var v2 = parseSmartInput(v2Str);
     if (isNaN(v1) || isNaN(v2)) {
       return { error: 'Пожалуйста, введите корректные числовые значения' };
     }

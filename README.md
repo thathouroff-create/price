@@ -5,7 +5,7 @@
 **Умный калькулятор выгодных цен и универсальный калькулятор процентов**  
 *Быстрое, строго безопасное и полностью автономное PWA без единой внешней зависимости.*
 
-[![Version](https://img.shields.io/badge/Version-v2.5.1-0ea5e9?style=flat-square)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-v2.6.0-0ea5e9?style=flat-square)](CHANGELOG.md)
 [![PWA Ready](https://img.shields.io/badge/PWA-Installable-2563eb?style=flat-square&logo=pwa&logoColor=white)](https://thathouroff-create.github.io/price/)
 [![Security](https://img.shields.io/badge/SAST-0%20Findings-15803d?style=flat-square)](#безопасность-и-приватность)
 [![Layout](https://img.shields.io/badge/Layout-Pixel--Perfect%20(320px%2B)-22c55e?style=flat-square)](#дизайн-и-доступность)
@@ -13,7 +13,7 @@
 [![Offline](https://img.shields.io/badge/Offline-100%25-6366f1?style=flat-square)](#безопасность-и-приватность)
 [![License](https://img.shields.io/badge/License-MIT-64748b?style=flat-square)](LICENSE)
 
-[**Открыть приложение →**](https://thathouroff-create.github.io/price/) · [Что нового в v2.5.1](#что-нового-в-v251) · [Возможности](#возможности) · [Установка](#установка-на-телефон-и-пк) · [Тесты](#тестирование-и-контроль-качества) · [Roadmap](ROADMAP.md)
+[**Открыть приложение →**](https://thathouroff-create.github.io/price/) · [Что нового в v2.6.0](#что-нового-в-v260) · [Возможности](#возможности) · [Установка](#установка-на-телефон-и-пк) · [Тесты](#тестирование-и-контроль-качества) · [Roadmap](ROADMAP.md)
 
 </div>
 
@@ -28,16 +28,12 @@
 
 ---
 
-## Что нового в v2.5.1
+## Что нового в v2.6.0
 
-- **Hotfix обновления PWA (v2.5.1):** восстановлена обычная последовательная загрузка скриптов в конце `<body>` для бесшовного обновления с кэша Service Worker `v2.4.0` на первой перезагрузке, добавлена изоляция инициализации `try/catch` в `js/app.js` с гарантированным запуском `setupServiceWorker()`, а также исправлено начальное скрытие `.input-promo-val` при `promoType === 'none'`.
-- **Компактный ARIA Combobox операций (`#pctOpDropdown`):** сгруппированный выпадающий список с блоком **«Недавние»** (до 3 операций), мини-формулами и полной клавиатурной навигацией вместо громоздкого нативного селекта.
-- **НДС `22% / 20% / 10% / 7% / 5%`:** выбор ставки прямо под полем расчёта (в интерфейсе по умолчанию `22%`).
-- **Вклад Pro (операция 11):** режимы **«Ежемес.»**, **«Ежегод.»** и **«Простые»**, строгий целочисленный срок в месяцах и отображение **эффективной годовой ставки**.
-- **Умное сравнение цен:** сортировка карточек («Выгоднее сверху»), расчёт стоимости и экономии на **целевой объём** (`Сколько купить`), быстрые пресеты веса/объёма, предупреждения о некорректных промо-условиях и кнопка **«Поделиться»** (Web Share API + буфер обмена).
-- **Быстрые проценты и знак `±`:** чипы `5%..50%`, переключение знака для удобного ввода отрицательных чисел на iOS, кнопка **«Поделиться»** расчётом.
-- **Анти-FOUC, масштаб и SW:** синхронная инициализация темы `js/theme-init.js` до первого рендера, `rem`-типографика с `--font-scale` (`0.85x–1.35x`), растровая иконка `icons/icon-maskable-512.png`, атомарный App Shell Cache-First (`price-v2.5.1`), debounced сохранение состояния + `pagehide` flush и кросс-вкладочная синхронизация.
-- **Автопроверка в CI:** `node --check` и запуск тестов перед публикацией в `gh-pages`, pinned SHA экшенов в `.github/workflows/deploy.yml`.
+- **Мультисписки и масштаб 100 г/мл:** панель `#priceListsBar` (до 5 корзин сравнения), переключатель `#priceScaleBtn` (`За 1 кг / За 100 г` и `За 1 л / За 100 мл`), расширенный расчёт целевой экономии против 2-го места и шаринг сравнения по компактной ссылке `#price?d=...` (`#priceShareLinkBtn`).
+- **Вклад Pro с пополнением и графиком:** точное помесячное моделирование (`CalcCore.calcDepositSchedule`), банковская ежегодная капитализация, ежемесячное пополнение (`#pctMonthlyAddInput`), сворачиваемый график по месяцам `#pctDepositSchedule` и кнопка цепочки `#pctUseResultBtn` (`↪ В поле 1`).
+- **Умный ввод и выражения (`CalcCore.evalSimpleExpr`):** безопасный парсер арифметических выражений (`+`, `-`, `*`, `/`, `×`, `÷`, `−` без `eval`) и поддержка вводных знаков `+`, `,5`/`.5`, `₽`/`%`.
+- **Размер шрифта, WCAG AA и PWA-живучесть:** кнопка `#fontScaleBtn` (`А` / `А+` / `А−`) в шапке с анти-FOUC, неблокирующий баннер обновления `#swUpdateBanner`, единый CTA установки, `sw.js` (`price-v2.6.0`, `updateViaCache: 'none'`), оптимизированные иконки (`apple-touch-icon-180.png`, `icon-maskable-512.png` ~13 КБ) и `<meta name="referrer" content="no-referrer">`.
 
 Полный список изменений — в [CHANGELOG.md](CHANGELOG.md).
 
@@ -99,14 +95,16 @@
 
 ```mermaid
 flowchart LR
-    INIT["js/theme-init.js\n(анти-FOUC в head)"] --> HTML["index.html\n(разметка + CSP)"]
+    INIT["js/theme-init.js\n(анти-FOUC тема + шрифт)"] --> HTML["index.html\n(разметка + CSP)"]
+    HTML --> UTILS["js/utils.js\n(тосты, share, Base64)"]
+    UTILS --> CORE["js/calc-core.js\n(чистая математика, 0 DOM)"]
     HTML --> APP["js/app.js\n(вкладки, свайп, темы, SW, sync)"]
-    APP --> UP["js/ui-price.js\n(DOM сравнения цен)"]
+    APP --> UP["js/ui-price.js\n(DOM сравнения цен + списки)"]
     APP --> UQ["js/ui-percent.js\n(DOM процентов + Combobox)"]
     APP --> ST["js/storage.js\n(валидация price.v2.*)"]
-    UP --> CORE["js/calc-core.js\n(чистая математика, 0 DOM)"]
+    UP --> CORE
     UQ --> CORE
-    SW["sw.js\n(price-v2.5.1, App Shell)"] -. кэш .- HTML
+    SW["sw.js\n(price-v2.6.0, App Shell)"] -. кэш .- HTML
 ```
 
 - **Нулевые внешние зависимости:** нет CDN, шрифтов, библиотек или аналитики — только локальный Vanilla JS, CSS и SVG/PNG-иконки.
@@ -117,7 +115,7 @@ flowchart LR
 
 ## Дизайн и доступность
 
-- **4 темы:** Тёмная, Светлая, Индиго и живая **Авто** (`prefers-color-scheme`) с анти-FOUC скриптом `js/theme-init.js` и динамическим `<meta name="theme-color">`.
+- **4 темы и 3 размера шрифта:** Тёмная, Светлая, Индиго и живая **Авто** (`prefers-color-scheme`) + кнопка `#fontScaleBtn` (`А` / `А+` / `А−`) с анти-FOUC скриптом `js/theme-init.js` и динамическим `<meta name="theme-color">`.
 - **WCAG AA:** проверенный контраст во всех темах (включая `--red-light: #b91c1c` на светлом фоне); масштабирование через `rem` + `--font-scale` (`0.85x–1.35x`) и разрешённый `pinch-to-zoom`.
 - **Адаптивность `320px–1440px+`:** без горизонтальной прокрутки и обрезания символов, поддержка `100dvh` и `env(safe-area-inset-*)`, адаптивный sticky-заголовок вкладок.
 - **Управление:** строгий свайп между вкладками (`>= 48px`, `dx > dy * 1.5`, не срабатывает на формулах и списках), навигация с клавиатуры, `role="combobox"`/`role="listbox"`/`role="tab"`, `aria-live="polite"`, `prefers-reduced-motion`, зоны нажатия `>= 36px`.
@@ -147,8 +145,9 @@ flowchart LR
 Любой тестовый файл из каталога `tests/` можно открыть напрямую в браузере (двойным кликом по файлу или перетаскиванием в окно Chrome/Edge/Firefox):
 
 1. Откройте [tests/calc-core.test.html](tests/calc-core.test.html) — на странице появится строка вида `TOTAL=... PASS=... FAIL=0`.
-2. Откройте [tests/percent-layout.test.html](tests/percent-layout.test.html) — проверка сетки процентов, очистки, длины заголовков и компактности (`<= 500px`).
-3. Откройте [tests/swipe-and-tabs.test.html](tests/swipe-and-tabs.test.html) — проверка переключения вкладок и жестов свайпа.
+2. Откройте [tests/percent-dropdown.test.html](tests/percent-dropdown.test.html) — проверка ARIA Combobox, НДС, Вклад Pro, мультисписков и UI сравнения цен.
+3. Откройте [tests/percent-layout.test.html](tests/percent-layout.test.html) — проверка сетки процентов, очистки, длины заголовков и компактности (`<= 500px`).
+4. Откройте [tests/swipe-and-tabs.test.html](tests/swipe-and-tabs.test.html) — проверка переключения вкладок и жестов свайпа.
 
 ### Автоматический прогон (PowerShell)
 
@@ -167,28 +166,31 @@ price/
 ├── css/
 │   └── app.css                 # Дизайн-система, темы, rem + --font-scale, Combobox
 ├── js/
-│   ├── theme-init.js           # Синхронная анти-FOUC инициализация темы в <head>
+│   ├── theme-init.js           # Синхронная анти-FOUC инициализация темы и шрифта в <head>
+│   ├── utils.js                # Общие утилиты (виброотклик, тосты, буфер, Base64-ссылки)
 │   ├── calc-core.js            # Чистое математическое ядро (без DOM и storage)
-│   ├── storage.js              # Валидируемый менеджер localStorage + миграция v1→v2
+│   ├── storage.js              # Валидируемый менеджер localStorage + мультисписки v2
 │   ├── ui-price.js             # Контроллер сравнения цен
 │   ├── ui-percent.js           # Контроллер калькулятора процентов + ARIA Combobox
-│   └── app.js                  # Темы, вкладки, свайп, тосты, sync и Service Worker
+│   └── app.js                  # Темы, масштаб шрифта, вкладки, свайп, тосты, sync и SW
 ├── icons/
 │   ├── icon.svg                # Векторная иконка
 │   ├── icon-maskable.svg       # Векторная maskable-иконка
-│   ├── icon-maskable-512.png   # Растровая maskable-иконка 512×512 RGBA
+│   ├── icon-maskable-512.png   # Оптимизированная maskable-иконка 512×512 PNG
+│   ├── apple-touch-icon-180.png# Иконка для iOS Home Screen 180×180 PNG
 │   ├── icon-192.png            # PWA-иконка 192×192
 │   └── icon-512.png            # PWA-иконка 512×512
 ├── tests/
 │   ├── calc-core.test.html     # Юнит- и property-тесты математического ядра
+│   ├── percent-dropdown.test.html # Интеграционные тесты Combobox, НДС, вклада и цен
 │   ├── percent-layout.test.html# Тесты сетки и очистки процентов
 │   └── swipe-and-tabs.test.html# Тесты вкладок и жестов
 ├── .gitignore                  # Исключение локальных QA-артефактов и временных файлов
 ├── .nojekyll                   # Отключение Jekyll на GitHub Pages
 ├── index.html                  # Разметка приложения и строгий CSP
 ├── manifest.json               # PWA-манифест (id, scope, icons, shortcuts)
-├── sw.js                       # Service Worker (price-v2.5.1)
-├── VERSION                     # Текущая версия (2.5.1)
+├── sw.js                       # Service Worker (price-v2.6.0)
+├── VERSION                     # Текущая версия (2.6.0)
 ├── CHANGELOG.md                # Подробная история изменений
 ├── ROADMAP.md                  # Статус релизов и план развития
 ├── LICENSE                     # Лицензия MIT

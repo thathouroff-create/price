@@ -14,10 +14,19 @@
       <button type="button" id="pwaInstallDismiss"></button>
     </aside>
 
+    <aside id="swUpdateBanner" class="sw-update-banner is-hidden" role="status" aria-live="polite">
+      <span class="sw-update-text">Доступно обновление Calc+</span>
+      <div class="sw-update-actions">
+        <button type="button" id="swUpdateApply" class="pwa-confirm-btn">Обновить</button>
+        <button type="button" id="swUpdateDismiss" class="sw-update-dismiss">Позже</button>
+      </div>
+    </aside>
+
     <header class="app-header">
       <div class="brand-title"><h1 class="brand-name">Calc+ Test</h1></div>
       <div class="header-actions">
         <button type="button" id="installAppBtn" class="is-hidden"></button>
+        <button type="button" id="fontScaleBtn" class="theme-btn font-scale-btn" aria-label="Размер шрифта">А</button>
         <button type="button" id="themeToggleBtn">🌙 Тёмная</button>
       </div>
     </header>
@@ -51,6 +60,7 @@
       }
     });
   </script>
+  <script src="../js/utils.js"></script>
   <script src="../js/calc-core.js"></script>
   <script src="../js/storage.js"></script>
   <script src="../js/ui-price.js"></script>
@@ -285,8 +295,31 @@
         compStrip.querySelector('[data-comp-mode="simple"]').click();
         assertEq('Simple chip active', compStrip.querySelector('[data-comp-mode="simple"]').getAttribute('aria-pressed'), 'true');
         assertEq('Op 11 simple 1000@12%/6m', normSpaces(resVal.textContent), '1060₽');
-        assert('Op 11 simple 6m formula shows effectiveRate 12,36%', formulaBox.textContent.indexOf('12,36%') !== -1, formulaBox.textContent);
+        assert('Op 11 simple 6m formula shows effectiveRate 12%', formulaBox.textContent.indexOf('Эфф. ставка: 12%') !== -1, formulaBox.textContent);
         assert('Op 11 simple step mentions Простые проценты', stepBox.textContent.indexOf('Простые проценты') !== -1);
+
+        // v2.6.0: Op 11 monthlyAdd + #pctDepositSchedule table + #pctMonthsInput sync across ops
+        var monthlyAddInput = document.getElementById('pctMonthlyAddInput');
+        var depositSchedule = document.getElementById('pctDepositSchedule');
+        assert('pctMonthlyAddInput & pctDepositSchedule exist', !!monthlyAddInput && !!depositSchedule);
+
+        setInputVal(monthsInput, '6');
+        setInputVal(monthlyAddInput, '500');
+        compStrip.querySelector('[data-comp-mode="monthly"]').click();
+        assert('Op 11 monthlyAdd formula includes Внесено:', formulaBox.textContent.indexOf('Внесено:') !== -1, formulaBox.textContent);
+        assert('pctDepositSchedule visible on Op 11 valid calc', !depositSchedule.hidden && !depositSchedule.classList.contains('is-hidden'));
+        assertEq('pctDepositSchedule renders 6 table rows for 6 months', depositSchedule.querySelectorAll('tbody tr').length, 6);
+
+        // Months input sync when switching ops
+        setInputVal(monthsInput, '18');
+        opSelect.value = '1';
+        opSelect.dispatchEvent(new Event('change'));
+        assert('pctDepositSchedule hidden when leaving Op 11', depositSchedule.hidden && depositSchedule.classList.contains('is-hidden'));
+        opSelect.value = '11';
+        opSelect.dispatchEvent(new Event('change'));
+        assertEq('pctMonthsInput stays synced to 18 after switching ops', monthsInput.value, '18');
+        setInputVal(monthlyAddInput, '');
+        setInputVal(monthsInput, '12');
 
         // Invalid months in UI -> shows error without crash
         setInputVal(monthsInput, '1.5');
@@ -494,9 +527,150 @@
         assert('Tie banner shows Одинаково выгодно!', verdictTitle.indexOf('Одинаково выгодно!') !== -1, verdictTitle);
         assert('Tie banner desc includes unit ₽/кг', verdictDesc.indexOf('₽/кг') !== -1, verdictDesc);
 
+        /* ==================================================================
+         * F. v2.6.0 Features: card<=0 warning, 3+ items savingVsSecond, #priceScaleBtn,
+         *    #priceListsBar (up to 5), #priceShareLinkBtn & #price?d=... XSS/oversize,
+         *    #pctUseResultBtn chaining, #fontScaleBtn cycling
+         * ================================================================== */
+        // 1. Promo card <= 0 warning
+        promoSelect1.value = 'card';
+        promoSelect1.dispatchEvent(new Event('change', { bubbles: true }));
+        setInputVal(promoVal1, '0');
+        assert('Promo warning visible for card <= 0', !promoWarn1.classList.contains('is-hidden') && promoWarn1.textContent.indexOf('больше 0') !== -1, promoWarn1.textContent);
+        promoSelect1.value = 'none';
+        promoSelect1.dispatchEvent(new Event('change', { bubbles: true }));
+
+        // 2. #priceScaleBtn (₽/кг <-> ₽/100 г and hidden for шт)
+        var scaleBtn = document.getElementById('priceScaleBtn');
+        assert('priceScaleBtn exists and visible for weight', !!scaleBtn && !scaleBtn.hidden && !scaleBtn.classList.contains('is-hidden'));
+        scaleBtn.click();
+        assertEq('priceScaleBtn toggles to За 100 г', scaleBtn.textContent, '⚖️ За 100 г');
+        assertEq('Card 1 unit tag becomes ₽/100 г', cards[0].querySelector('.price-unit-tag').textContent, '₽/100 г');
+        assertEq('Card 1 scaled price 100/10 = 10', normSpaces(cards[0].querySelector('.price-num').textContent), '10');
+        scaleBtn.click();
+        assertEq('priceScaleBtn toggles back to За 1 кг', scaleBtn.textContent, '⚖️ За 1 кг');
+
+        // 3. 3+ items target savings vs 2nd place
+        window.UiPrice.addProduct();
+        listContainer = document.getElementById('productsListContainer');
+        var cards3 = listContainer.querySelectorAll('.product-card');
+        assertEq('3rd product card added', cards3.length, 3);
+        setInputVal(cards3[0].querySelector('.input-price'), '50');   // 100 ₽/kg (best)
+        setInputVal(cards3[0].querySelector('.input-qty'), '500');
+        setInputVal(cards3[1].querySelector('.input-price'), '150');  // 150 ₽/kg (2nd)
+        setInputVal(cards3[1].querySelector('.input-qty'), '1');
+        setInputVal(cards3[2].querySelector('.input-price'), '300');  // 300 ₽/kg (worst)
+        setInputVal(cards3[2].querySelector('.input-qty'), '1');
+        setInputVal(document.getElementById('priceTargetQty'), '2');
+        var savEl3 = document.getElementById('priceTargetSavings');
+        assert('3+ items target savings mentions против 2-го места', savEl3.textContent.indexOf('против 2-го места') !== -1, savEl3.textContent);
+
+        // Hide #priceScaleBtn when all products are unit ('шт')
+        cards3.forEach(function(cd) {
+          var selU = cd.querySelector('.select-unit');
+          selU.value = 'unit';
+          selU.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+        assert('priceScaleBtn hidden for unit (шт)', document.getElementById('priceScaleBtn').hidden === true);
+        cards3.forEach(function(cd) {
+          var selU = cd.querySelector('.select-unit');
+          selU.value = 'kg';
+          selU.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+        assert('priceScaleBtn visible again for kg', document.getElementById('priceScaleBtn').hidden === false);
+
+        // 4. #priceListsBar (add/switch/delete up to 5 lists)
+        var listsBar = document.getElementById('priceListsBar');
+        assert('priceListsBar exists', !!listsBar);
+        assertEq('Initially 1 list chip', listsBar.querySelectorAll('.price-list-chip').length, 1);
+        for (var addL = 0; addL < 4; addL++) {
+          document.getElementById('priceListAddBtn').click();
+        }
+        listsBar = document.getElementById('priceListsBar');
+        assertEq('priceListsBar caps at 5 lists', listsBar.querySelectorAll('.price-list-chip').length, 5);
+        assertEq('priceListAddBtn hidden/absent at 5 lists', document.getElementById('priceListAddBtn'), null);
+        var rapidListIds = Array.prototype.map.call(listsBar.querySelectorAll('.price-list-btn'), function(b) { return b.dataset.listId; });
+        var uniqueRapidIds = {};
+        rapidListIds.forEach(function(id) { uniqueRapidIds[id] = true; });
+        assertEq('Rapidly created lists have strictly unique data-list-id values', Object.keys(uniqueRapidIds).length, 5);
+
+        // Switch back to list 1 (preserves 3 products)
+        listsBar.querySelector('.price-list-btn[data-list-id="list-1"]').click();
+        assertEq('Switching back to list-1 restores its 3 cards', document.querySelectorAll('#productsListContainer .product-card').length, 3);
+
+        // Delete a list -> drops to 4 and add button returns
+        var delChips = document.getElementById('priceListsBar').querySelectorAll('.price-list-del');
+        assertEq('All 5 lists have delete buttons', delChips.length, 5);
+        delChips[4].click();
+        assertEq('Deleting 1 list leaves 4 lists', document.getElementById('priceListsBar').querySelectorAll('.price-list-chip').length, 4);
+        assert('priceListAddBtn returns when < 5 lists', !!document.getElementById('priceListAddBtn'));
+
+        // 5. #priceShareLinkBtn & #price?d=... hash import + XSS/oversized safety
+        var shareLinkBtn = document.getElementById('priceShareLinkBtn');
+        assert('priceShareLinkBtn exists', !!shareLinkBtn);
+        var shareLinkOk = true;
+        try { shareLinkBtn.click(); } catch (e) { shareLinkOk = false; }
+        assert('priceShareLinkBtn click does not throw', shareLinkOk);
+
+        var xssName = '"><img src=x onerror=alert(1)>';
+        var validPayload = window.AppUtils.encodeSharePayload({
+          v: 1,
+          name: 'Импорт',
+          targetQty: '3',
+          items: [
+            { n: xssName, p: '120', q: '1', u: 'kg' },
+            { n: 'Гречка', p: '90', q: '1', u: 'kg' }
+          ]
+        });
+        window.location.hash = '#price?d=' + validPayload;
+        window.dispatchEvent(new HashChangeEvent('hashchange'));
+        var importedCards = document.querySelectorAll('#productsListContainer .product-card');
+        assertEq('Hash import loads 2 items', importedCards.length, 2);
+        assertEq('Hash import preserves XSS string safely as input value', importedCards[0].querySelector('.input-name').value, xssName);
+        assertEq('Hash import does not inject <img> into panelPrice', document.getElementById('panelPrice').querySelectorAll('img').length, 0);
+
+        // Invalid & oversized hash payloads do not crash or overwrite valid list
+        window.location.hash = '#price?d=INVALID_BASE64!!!';
+        window.dispatchEvent(new HashChangeEvent('hashchange'));
+        assertEq('Invalid hash preserves existing cards', document.querySelectorAll('#productsListContainer .product-card').length, 2);
+        window.location.hash = '#price?d=' + new Array(1600).join('A');
+        window.dispatchEvent(new HashChangeEvent('hashchange'));
+        assertEq('Oversized hash preserves existing cards', document.querySelectorAll('#productsListContainer .product-card').length, 2);
+
+        // 6. #pctUseResultBtn result chaining
+        tabPercent.click();
+        opSelect.value = '1';
+        opSelect.dispatchEvent(new Event('change'));
+        setInputVal(in1, '15');
+        setInputVal(in2, '200');
+        window.UiPercent.calculate(true);
+        assertEq('Pre-chain result is 30', resVal.textContent, '30');
+        var useResultBtn = document.getElementById('pctUseResultBtn');
+        assert('pctUseResultBtn exists', !!useResultBtn);
+        useResultBtn.click();
+        assertEq('pctUseResultBtn puts 30 into pctInput1', in1.value, '30');
+        assertEq('pctUseResultBtn clears pctInput2', in2.value, '');
+        setInputVal(in2, '50');
+        window.UiPercent.calculate(true);
+        assertEq('Chained calc 30% of 50 = 15', resVal.textContent, '15');
+
+        // 7. #fontScaleBtn cycling (md -> lg -> sm -> md)
+        var fontScaleBtn = document.getElementById('fontScaleBtn');
+        assert('fontScaleBtn exists', !!fontScaleBtn);
+        assertEq('Initial data-font-scale is md', document.documentElement.getAttribute('data-font-scale'), 'md');
+        fontScaleBtn.click();
+        assertEq('1st fontScaleBtn click -> lg', document.documentElement.getAttribute('data-font-scale'), 'lg');
+        fontScaleBtn.click();
+        assertEq('2nd fontScaleBtn click -> sm', document.documentElement.getAttribute('data-font-scale'), 'sm');
+        fontScaleBtn.click();
+        assertEq('3rd fontScaleBtn click -> md', document.documentElement.getAttribute('data-font-scale'), 'md');
+
       } finally {
-        // Flush debounced save timer via pagehide, then restore original localStorage
+        // Flush debounced save timer via pagehide, then prevent navigation pagehide from overwriting restored localStorage
         try { window.dispatchEvent(new Event('pagehide')); } catch (e) {}
+        if (window.StorageManager) {
+          window.StorageManager.saveState = function() { return true; };
+        }
         if (window.__testStorageKeys && window.__testStorageBackup) {
           window.__testStorageKeys.forEach(function(k) {
             try {

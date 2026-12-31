@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; manifest-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none';">
+    <meta name="referrer" content="no-referrer">
     <meta name="theme-color" content="#0a0e17">
     <meta name="color-scheme" content="dark light">
     <meta name="mobile-web-app-capable" content="yes">
@@ -12,7 +13,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="description" content="Умный калькулятор выгодных цен и универсальный калькулятор процентов">
     <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
-    <link rel="apple-touch-icon" href="./icons/icon-192.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon-180.png">
     <link rel="manifest" href="./manifest.json">
     <title>Calc+</title>
     <script src="./js/theme-init.js"></script>
@@ -35,6 +36,15 @@
             </div>
         </aside>
 
+        <!-- Service Worker Update Banner -->
+        <aside id="swUpdateBanner" class="sw-update-banner is-hidden" role="status" aria-live="polite">
+            <span class="sw-update-text">Доступно обновление Calc+</span>
+            <div class="sw-update-actions">
+                <button type="button" id="swUpdateApply" class="pwa-confirm-btn">Обновить</button>
+                <button type="button" id="swUpdateDismiss" class="sw-update-dismiss" aria-label="Скрыть уведомление об обновлении">Позже</button>
+            </div>
+        </aside>
+
         <!-- Header -->
         <header class="app-header">
             <div class="brand-title">
@@ -50,6 +60,7 @@
                     </svg>
                     <span>Установить</span>
                 </button>
+                <button type="button" id="fontScaleBtn" class="theme-btn font-scale-btn" aria-label="Размер шрифта">А</button>
                 <button type="button" id="themeToggleBtn" class="theme-btn" aria-label="Сменить тему оформления">
                     🌙 Тёмная
                 </button>
@@ -94,6 +105,7 @@
     </div>
 
     <!-- Application Scripts -->
+    <script src="./js/utils.js"></script>
     <script src="./js/calc-core.js"></script>
     <script src="./js/storage.js"></script>
     <script src="./js/ui-price.js"></script>

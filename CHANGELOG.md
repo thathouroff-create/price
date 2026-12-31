@@ -3,6 +3,33 @@
 Все заметные изменения проекта документируются в этом файле.
 Формат соответствует [Keep a Changelog](https://keepachangelog.com/ru/1.0.0/).
 
+## [2.6.0] — 2026-12-31
+
+### ✨ Новые возможности (Added)
+- **Модуль утилит `js/utils.js` (`window.AppUtils`):** общие функции `triggerHaptic`, `showToast`, `copyText`, `shareOrCopy`, а также безопасный URL-safe Base64 кодек `encodeSharePayload` / `decodeSharePayload` (UTF-8, лимит 1500 символов).
+- **Безопасный парсер выражений `CalcCore.evalSimpleExpr` и умный ввод:** рекурсивный спуск без `eval`/`Function` (`+`, `-`, `*`, `/`, `×`, `÷`, `−`, унарные `+/-`, нормализация пробелов/запятых, до 12 операндов, защита от `/ 0`) + поддержка `+`, `,5`/`.5`, `₽`/`%` в расчётах при сохранении строгости `CalcCore.parseNum()`.
+- **Вклад Pro (операция 11) — банковская модель и график:**
+  - `CalcCore.calcDepositSchedule()` с точным помесячным моделированием, банковской ежегодной капитализацией (`k % 12 === 0` + линейный остаток), простыми процентами без ложной капитализации (`effectiveRate === rate`), ежемесячным пополнением (`#pctMonthlyAddRow` / `#pctMonthlyAddInput`) и сворачиваемым графиком выплат `#pctDepositSchedule`.
+- **Мультисписки, масштаб за 100 г/мл и шаринг по ссылке:**
+  - `#priceListsBar` — до 5 независимых списков сравнения с переключением, созданием (`+`) и удалением (`×`).
+  - `#priceScaleBtn` — переключение отображения удельной цены (`за 1 кг / за 100 г` и `за 1 л / за 100 мл`).
+  - `#priceShareLinkBtn` — компактная ссылка `#price?d=<payload>` с безопасным импортом в `js/app.js`.
+  - `#pctUseResultBtn` (`↪ В поле 1`) — цепочка вычислений на вкладке процентов.
+  - `#fontScaleBtn` — переключение размера шрифта (`А` / `А+` / `А−`) с синхронной анти-FOUC инициализацией в `js/theme-init.js`.
+  - Расширенный расчёт целевой экономии (`от Y ₽ против 2-го места` при 3+ товарах) и предупреждение при нулевой/отрицательной цене по карте.
+
+### 🐛 Исправления, PWA и доступность (Fixed & Changed)
+- **Service Worker (`sw.js` `price-v2.6.0`) и цикл обновлений (`app.js`, `index.html`):**
+  - Регистрация `./sw.js` с `{ updateViaCache: 'none' }`; неблокирующий баннер `#swUpdateBanner` (`#swUpdateApply`, `#swUpdateDismiss`) вместо блокировки `showInfoToast()`.
+  - Разделение precache на `CORE_ASSETS` (без дубля `./`) и `OPTIONAL_ICON_ASSETS` через `Promise.allSettled`; полная очистка query-параметров в `getCanonicalCacheKey()`; единый CTA установки (скрытие `#installAppBtn` при показе `#pwaInstallBanner`).
+- **Целостность состояния и UI (`storage.js`, `ui-price.js`, `ui-percent.js`):**
+  - Дедупликация `product.id` через `Set`, нормализация `pack -> unit`, однократная валидация в `saveState()`, сброс `saveDebounceTimer` при кросс-вкладочной синхронизации, очистка таймеров в `UiPercent.updateState()`, защита от повторной привязки слушателей (`boundContainer`) и сохранение открытых аккордеонов по `product.id`.
+  - `Op 10`: ошибка при `себестоимость <= 0`; `Op 6`: уточнённый `step` при `r < 0`; очистка неиспользуемых полей `p1`/`p2`/`end`/`isCustomMode` из `PERCENT_OPERATIONS`.
+- **WCAG AA контраст, 320px вёрстка и иконки:**
+  - Исправлены 4 контрастных токена (`--green-light: #166534`, `--amber: #92400e` в светлой теме; `--accent-light: #a5b4fc` в индиго; `--red-hover: #dc2626` на кнопке удаления).
+  - Предотвращён перенос `СЕБЕСТОИМОСТ / Ь` на `320px`, добавлен отступ `.has-addon`, унифицирован `:focus-visible`, `overflow-wrap: break-word` для формул, `max-height: min(280px, 50dvh)` для `#pctOpListbox`, оптимизирован `icons/icon-maskable-512.png` (~13 КБ) и добавлен `icons/apple-touch-icon-180.png` (~9 КБ).
+  - Обновлены `manifest.json` (`id: "./"`, `sizes: "any"`, `categories`, `type` у `shortcuts`), `<meta name="referrer" content="no-referrer">`, `.gitignore` и `.github/workflows/deploy.yml` (обязательное наличие Chrome в CI).
+
 ## [2.5.1] — 2026-12-30
 
 ### 🐛 Исправления (Fixed)

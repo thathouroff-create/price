@@ -81,6 +81,10 @@ jobs:
               Map,
               Set,
               URL: typeof URL !== "undefined" ? URL : undefined,
+              btoa: typeof btoa !== "undefined" ? btoa : undefined,
+              atob: typeof atob !== "undefined" ? atob : undefined,
+              TextEncoder: typeof TextEncoder !== "undefined" ? TextEncoder : undefined,
+              TextDecoder: typeof TextDecoder !== "undefined" ? TextDecoder : undefined,
               Event: EventPolyfill,
               localStorage: localStorageMock,
               isFinite,
@@ -133,6 +137,9 @@ jobs:
               echo "  -> $LINE"
               echo "$LINE" | grep -qE 'FAIL=0\b'
             done
+          else
+            echo "ERROR: Chrome not found"
+            exit 1
           fi
 
       - name: Stage clean frontend bundle

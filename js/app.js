@@ -1,8 +1,8 @@
 /**
- * Master Application Coordinator (Calc+ v2.5.1)
- * Tab navigation, strict swipe gestures, keyboard accessibility, theme management,
- * debounced storage persistence + pagehide flush, cross-tab sync, unified haptics,
- * PWA install prompt, and Service Worker lifecycle.
+ * Master Application Coordinator (Calc+ v2.6.0)
+ * Tab navigation, strict swipe gestures, keyboard accessibility, theme & font scale management,
+ * debounced storage persistence + pagehide flush, cross-tab sync, share-link import,
+ * single-CTA PWA install prompt, and non-blocking Service Worker update banner.
  */
 (function() {
   'use strict';
@@ -18,11 +18,19 @@
   var SW_UPDATE_THROTTLE_MS = 60000;
   var SAVE_DEBOUNCE_MS = 250;
   var THEMES = ['dark', 'light', 'indigo', 'auto'];
+  var FONT_SCALES = ['md', 'lg', 'sm'];
+  var FONT_SCALE_META = {
+    sm: { text: 'А−', label: 'Размер шрифта: компактный' },
+    md: { text: 'А',  label: 'Размер шрифта: обычный' },
+    lg: { text: 'А+', label: 'Размер шрифта: крупный' }
+  };
   var THEME_COLORS = {
     dark: '#0a0e17',
     light: '#f8fafc',
     indigo: '#0b0f19'
   };
+  var VALID_SHARE_UNITS = ['g', 'kg', 'ml', 'l', 'unit'];
+  var VALID_SHARE_PROMOS = ['none', 'percent', 'card', 'two_for_one', 'three_for_two'];
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', initApp);
@@ -39,17 +47,19 @@
       if (window.StorageManager) {
         state = window.StorageManager.loadState();
       } else {
-        state = { tab: 'price', theme: 'dark', priceTargetQty: '', products: [], percent: {} };
+        state = { tab: 'price', theme: 'dark', fontScale: 'md', priceTargetQty: '', products: [], percent: {} };
       }
     } catch (err) {
       console.error('[App]', err);
-      state = { tab: 'price', theme: 'dark', priceTargetQty: '', products: [], percent: {} };
+      state = { tab: 'price', theme: 'dark', fontScale: 'md', priceTargetQty: '', products: [], percent: {} };
     }
 
-    // 2. Setup Theme
+    // 2. Setup Theme & Font Scale
     try {
       applyTheme(state.theme);
       setupThemeToggle();
+      applyFontScale(state.fontScale);
+      setupFontScaleToggle();
     } catch (err) {
       console.error('[App]', err);
     }
@@ -114,6 +124,10 @@
   }
 
   function triggerHaptic(pattern) {
+    if (window.AppUtils && typeof window.AppUtils.triggerHaptic === 'function') {
+      window.AppUtils.triggerHaptic(pattern);
+      return;
+    }
     try {
       if (typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') {
         return;
@@ -128,9 +142,11 @@
   function handleStorageSync(e) {
     if (!e || !window.StorageManager) return;
     if (e.key === 'price.v2.state' && e.newValue) {
+      clearTimeout(saveDebounceTimer);
       var nextState = window.StorageManager.loadState();
       state = nextState;
       applyTheme(state.theme);
+      applyFontScale(state.fontScale);
       if (window.UiPrice && typeof window.UiPrice.updateState === 'function') {
         window.UiPrice.updateState(state);
       }
@@ -198,7 +214,7 @@
     document.addEventListener('touchstart', function(e) {
       if (e.touches.length !== 1) return;
       var target = e.target;
-      if (target && target.closest && target.closest('input, select, textarea, button, .formula-display, #pctOpListbox, [data-no-swipe], .pill-toggle, .delete-card-btn, .swap-btn, .clear-pct-btn, .pwa-dismiss-btn, .pwa-confirm-btn')) {
+      if (target && target.closest && target.closest('input, select, textarea, button, .formula-display, .deposit-schedule-wrap, #pctOpListbox, [data-no-swipe], .pill-toggle, .delete-card-btn, .swap-btn, .clear-pct-btn, .pwa-dismiss-btn, .pwa-confirm-btn')) {
         isSwiping = false;
         return;
       }
@@ -236,7 +252,7 @@
     }, { passive: true });
   }
 
-  /* --- PWA Install to Home Screen --- */
+  /* --- PWA Install to Home Screen (Single CTA) --- */
   function setupInstallPrompt() {
     var installBtn = document.getElementById('installAppBtn');
     var installBanner = document.getElementById('pwaInstallBanner');
@@ -255,29 +271,29 @@
       return;
     }
 
+    function showSingleInstallCta() {
+      if (isDismissed) {
+        if (installBanner) installBanner.classList.add('is-hidden');
+        if (installBtn) installBtn.classList.remove('is-hidden');
+      } else {
+        if (installBanner) installBanner.classList.remove('is-hidden');
+        if (installBtn) installBtn.classList.add('is-hidden');
+      }
+    }
+
     window.addEventListener('beforeinstallprompt', function(e) {
       e.preventDefault();
       deferredInstallPrompt = e;
-
-      if (installBtn) {
-        installBtn.classList.remove('is-hidden');
-      }
-
-      if (installBanner && !isDismissed) {
-        installBanner.classList.remove('is-hidden');
-      }
+      showSingleInstallCta();
     });
 
     var isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
     if (isIos && !isStandalone) {
-      if (installBtn) {
-        installBtn.classList.remove('is-hidden');
-      }
-      if (installBanner && !isDismissed) {
-        installBanner.classList.remove('is-hidden');
+      if (installBanner) {
         var desc = installBanner.querySelector('.pwa-install-desc');
         if (desc) desc.textContent = 'Нажмите «Поделиться» ⎋ и «На экран Домой» ➕';
       }
+      showSingleInstallCta();
     }
 
     function triggerInstall() {
@@ -313,7 +329,9 @@
     }
     if (dismissBtn) {
       dismissBtn.addEventListener('click', function() {
+        isDismissed = true;
         if (installBanner) installBanner.classList.add('is-hidden');
+        if (installBtn) installBtn.classList.remove('is-hidden');
         try {
           localStorage.setItem('price.v2.installDismissed', '1');
         } catch (e) {}
@@ -368,12 +386,189 @@
     }
   }
 
+  function importSharedPricePayload(payloadStr) {
+    var decoded = window.AppUtils && typeof window.AppUtils.decodeSharePayload === 'function'
+      ? window.AppUtils.decodeSharePayload(payloadStr)
+      : null;
+
+    if (!decoded || typeof decoded !== 'object' || Array.isArray(decoded)) {
+      showInfoToast('Неверная или повреждённая ссылка сравнения');
+      return false;
+    }
+
+    var rawItems = Array.isArray(decoded.items)
+      ? decoded.items
+      : (Array.isArray(decoded.products) ? decoded.products : null);
+
+    if (!rawItems || rawItems.length === 0) {
+      showInfoToast('Список сравнения в ссылке пуст');
+      return false;
+    }
+
+    var baseId = Date.now();
+    var validItems = [];
+    for (var i = 0; i < rawItems.length && validItems.length < 30; i++) {
+      var it = rawItems[i];
+      if (!it || typeof it !== 'object' || Array.isArray(it)) continue;
+
+      var rawUnit = typeof it.u === 'string' ? it.u : (typeof it.unit === 'string' ? it.unit : 'kg');
+      if (rawUnit === 'pack') rawUnit = 'unit';
+      if (VALID_SHARE_UNITS.indexOf(rawUnit) === -1) rawUnit = 'kg';
+
+      var rawPromo = typeof it.t === 'string' ? it.t : (typeof it.promoType === 'string' ? it.promoType : 'none');
+      if (VALID_SHARE_PROMOS.indexOf(rawPromo) === -1) rawPromo = 'none';
+
+      var rawPack = it.k !== undefined ? parseInt(it.k, 10) : parseInt(it.packCount, 10);
+      var packCount = isNaN(rawPack) ? 1 : Math.max(1, Math.min(100, rawPack));
+
+      var name = typeof it.n === 'string' ? it.n.trim().slice(0, 60)
+        : (typeof it.name === 'string' ? it.name.trim().slice(0, 60) : '');
+      var priceRaw = it.p !== undefined ? it.p : it.price;
+      var qtyRaw = it.q !== undefined ? it.q : it.qty;
+      var promoValRaw = it.v !== undefined ? it.v : it.promoVal;
+
+      validItems.push({
+        id: baseId + i,
+        name: name,
+        price: (typeof priceRaw === 'string' || typeof priceRaw === 'number') ? String(priceRaw).slice(0, 20) : '',
+        qty: (typeof qtyRaw === 'string' || typeof qtyRaw === 'number') ? String(qtyRaw).slice(0, 20) : '',
+        unit: rawUnit,
+        packCount: packCount,
+        promoType: rawPromo,
+        promoVal: (typeof promoValRaw === 'string' || typeof promoValRaw === 'number') ? String(promoValRaw).slice(0, 20) : ''
+      });
+    }
+
+    if (validItems.length === 0) {
+      showInfoToast('Не удалось загрузить товары из ссылки');
+      return false;
+    }
+
+    var importedCount = validItems.length;
+    if (validItems.length === 1) {
+      validItems.push({
+        id: baseId + 100,
+        name: '',
+        price: '',
+        qty: '',
+        unit: validItems[0].unit,
+        packCount: 1,
+        promoType: 'none',
+        promoVal: ''
+      });
+    }
+
+    var targetQty = (typeof decoded.targetQty === 'string' || typeof decoded.targetQty === 'number')
+      ? String(decoded.targetQty).slice(0, 20)
+      : '';
+    var sharedName = (typeof decoded.name === 'string' && decoded.name.trim())
+      ? decoded.name.trim().slice(0, 30)
+      : '';
+
+    if (!Array.isArray(state.priceLists) || state.priceLists.length === 0) {
+      state.priceLists = [{
+        id: 'list-1',
+        name: 'Список 1',
+        targetQty: state.priceTargetQty || '',
+        products: Array.isArray(state.products) ? state.products : []
+      }];
+      state.activeListId = 'list-1';
+    }
+
+    var activeList = state.priceLists.find(function(l) { return l.id === state.activeListId; }) || state.priceLists[0];
+    var activeHasData = activeList.products.some(function(p) {
+      return (p.price && String(p.price).trim() !== '') || (p.qty && String(p.qty).trim() !== '') || (p.name && String(p.name).trim() !== '');
+    });
+
+    if (activeHasData && state.priceLists.length < 5) {
+      var nextNum = state.priceLists.length + 1;
+      var baseTs = Date.now();
+      var newId = 'list-' + baseTs;
+      var suffix = 1;
+      while (state.priceLists.some(function(l) { return l.id === newId; })) {
+        newId = 'list-' + baseTs + '-' + suffix;
+        suffix += 1;
+      }
+      var newList = {
+        id: newId,
+        name: sharedName || ('Список ' + nextNum),
+        targetQty: targetQty,
+        products: validItems
+      };
+      state.priceLists.push(newList);
+      state.activeListId = newId;
+    } else {
+      if (sharedName) activeList.name = sharedName;
+      activeList.targetQty = targetQty;
+      activeList.products = validItems;
+      state.activeListId = activeList.id;
+    }
+
+    state.products = validItems;
+    state.priceTargetQty = targetQty;
+    saveNow();
+
+    if (window.UiPrice && typeof window.UiPrice.updateState === 'function') {
+      window.UiPrice.updateState(state);
+    }
+
+    showInfoToast('Загружено сравнение (' + importedCount + ' поз.)');
+    return true;
+  }
+
   function handleHashNavigation() {
-    var hash = window.location.hash.replace('#', '').toLowerCase();
-    if (hash === 'percent' || hash === 'price') {
-      switchTab(hash);
+    var rawHash = (window.location.hash || '').replace(/^#/, '');
+    var lowerHash = rawHash.toLowerCase();
+
+    if (lowerHash.indexOf('price?') === 0) {
+      var queryPart = rawHash.slice('price?'.length);
+      var payloadStr = '';
+      try {
+        if (typeof URLSearchParams !== 'undefined') {
+          payloadStr = new URLSearchParams(queryPart).get('d') || '';
+        } else if (queryPart.indexOf('d=') === 0) {
+          payloadStr = decodeURIComponent(queryPart.slice(2).split('&')[0]);
+        }
+      } catch (e) {
+        payloadStr = '';
+      }
+
+      if (payloadStr) {
+        importSharedPricePayload(payloadStr);
+      }
+      switchTab('price');
+      return;
+    }
+
+    if (lowerHash === 'percent' || lowerHash === 'price') {
+      switchTab(lowerHash);
     } else {
       switchTab(state.tab || 'price');
+    }
+  }
+
+  /* --- Font Scale Management --- */
+  function setupFontScaleToggle() {
+    var btn = document.getElementById('fontScaleBtn');
+    if (!btn) return;
+    btn.addEventListener('click', function() {
+      var idx = FONT_SCALES.indexOf(state.fontScale);
+      var nextScale = FONT_SCALES[(idx + 1) % FONT_SCALES.length];
+      state.fontScale = nextScale;
+      saveNow();
+      applyFontScale(nextScale);
+      triggerHaptic(10);
+    });
+  }
+
+  function applyFontScale(scale) {
+    var validScale = FONT_SCALES.indexOf(scale) !== -1 ? scale : 'md';
+    document.documentElement.setAttribute('data-font-scale', validScale);
+    var btn = document.getElementById('fontScaleBtn');
+    var meta = FONT_SCALE_META[validScale] || FONT_SCALE_META.md;
+    if (btn) {
+      btn.textContent = meta.text;
+      btn.setAttribute('aria-label', meta.label);
     }
   }
 
@@ -439,21 +634,31 @@
       return;
     }
 
-    var toastActionBtn = document.querySelector('#globalToast .toast-action-btn');
-    if (toastActionBtn) {
-      toastActionBtn.addEventListener('click', function() {
+    var applyBtn = document.getElementById('swUpdateApply');
+    var dismissBtn = document.getElementById('swUpdateDismiss');
+    var updateBanner = document.getElementById('swUpdateBanner');
+
+    if (applyBtn) {
+      applyBtn.addEventListener('click', function() {
         if (pendingUpdateWorker) {
           pendingUpdateWorker.postMessage({ type: 'SKIP_WAITING' });
         }
+        if (updateBanner) updateBanner.classList.add('is-hidden');
       });
     }
 
-    navigator.serviceWorker.register('./sw.js').then(function(reg) {
+    if (dismissBtn) {
+      dismissBtn.addEventListener('click', function() {
+        if (updateBanner) updateBanner.classList.add('is-hidden');
+      });
+    }
+
+    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(function(reg) {
       swRegistration = reg;
       lastSwUpdateCheck = Date.now();
 
       if (reg.waiting && navigator.serviceWorker.controller) {
-        showUpdateToast(reg.waiting);
+        showUpdateBanner(reg.waiting);
       }
 
       reg.addEventListener('updatefound', function() {
@@ -461,7 +666,7 @@
         if (!newWorker) return;
         newWorker.addEventListener('statechange', function() {
           if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
-            showUpdateToast(newWorker);
+            showUpdateBanner(newWorker);
           }
         });
       });
@@ -479,9 +684,6 @@
   }
 
   function showInfoToast(msg, durationMs) {
-    if (pendingUpdateWorker) {
-      return;
-    }
     var toast = document.getElementById('globalToast');
     if (!toast) return;
 
@@ -494,28 +696,16 @@
 
     clearTimeout(infoToastTimer);
     infoToastTimer = setTimeout(function() {
-      if (!pendingUpdateWorker) {
-        toast.classList.remove('show');
-      }
+      toast.classList.remove('show');
     }, typeof durationMs === 'number' ? durationMs : 2800);
   }
 
-  function showUpdateToast(worker) {
+  function showUpdateBanner(worker) {
     pendingUpdateWorker = worker;
-    clearTimeout(infoToastTimer);
-
-    var toast = document.getElementById('globalToast');
-    if (!toast) return;
-
-    var textEl = toast.querySelector('.toast-text');
-    var actionEl = toast.querySelector('.toast-action-btn');
-
-    if (textEl) textEl.textContent = 'Доступно обновление приложения';
-    if (actionEl) {
-      actionEl.classList.remove('is-hidden');
-      actionEl.textContent = 'Обновить';
+    var updateBanner = document.getElementById('swUpdateBanner');
+    if (updateBanner) {
+      updateBanner.classList.remove('is-hidden');
     }
-    toast.classList.add('show');
   }
 
   window.App = {

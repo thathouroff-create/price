@@ -8,7 +8,8 @@
   <h1>Running CalcCore Test Suite...</h1>
   <div id="output"></div>
 
-  <!-- Load production CalcCore & StorageManager directly -->
+  <!-- Load production Utils, CalcCore & StorageManager directly -->
+  <script src="../js/utils.js"></script>
   <script src="../js/calc-core.js"></script>
   <script src="../js/storage.js"></script>
   <script>
@@ -653,14 +654,16 @@
       assert('op11 yearly step has comma 12,5%', depYearly.step.indexOf('12,5%') !== -1, depYearly.step);
 
       var depYearly6m = C.calcPercent('11', '1000', '21', 2, { months: 6, compMode: 'yearly' });
-      assertNear('op11 yearly 6m = 1000 * sqrt(1.21) = 1100', depYearly6m.res, 1100, 1e-12);
+      assertNear('op11 yearly 6m = 1000 + 1000*0.21*(6/12) = 1105', depYearly6m.res, 1105, 1e-12);
+      assertNear('op11 yearly 6m effectiveRate === 21', depYearly6m.effectiveRate, 21, 1e-12);
 
       var depSimple = C.calcPercent('11', '1000', '12', 2, { months: 6, compMode: 'simple' });
       assert('op11 simple valid', !depSimple.error);
       assertNear('op11 simple 6m total = 1060', depSimple.res, 1060, 1e-12);
-      assertNear('op11 simple 6m effectiveRate = 12.36', depSimple.effectiveRate, (Math.pow(1.06, 2) - 1) * 100, 1e-12);
+      assertNear('op11 simple 6m effectiveRate === 12', depSimple.effectiveRate, 12, 1e-12);
+      assertNear('op11 simple 6m periodYieldPct === 6', depSimple.periodYieldPct, 6, 1e-12);
       assertEq('op11 simple compMode', depSimple.compMode, 'simple');
-      assert('op11 simple formula has Russian comma 12,36%', depSimple.formula.indexOf('12,36%') !== -1, depSimple.formula);
+      assert('op11 simple formula shows Эфф. ставка: 12%', depSimple.formula.indexOf('Эфф. ставка: 12%') !== -1, depSimple.formula);
       assert('op11 simple step has Простые проценты', depSimple.step.indexOf('Простые проценты') !== -1);
 
       // Invalid months (0, negative, fractional, >600, non-numeric) & invalid compMode
@@ -857,11 +860,69 @@
           // History sanitization with Op 9 & Op 11
           S.clearHistory();
           S.addHistory({ op: '9', display: '100 ₽', formula: 'НДС 10%', v1: '1100', v2: '1', ndsMode: 1, ndsRate: 10 });
-          S.addHistory({ op: '11', display: '1 125 ₽', formula: 'Эфф. ставка: 12,5%', v1: '1000', v2: '12,5', months: 12, compMode: 'yearly' });
+          S.addHistory({ op: '11', display: '1 125 ₽', formula: 'Эфф. ставка: 12,5%', v1: '1000', v2: '12,5', months: 12, compMode: 'yearly', monthlyAdd: 500 });
           var hist = S.getHistory();
           assertEq('Storage history saved 2 entries', hist.length, 2);
           assertEq('Storage history top entry is op11 yearly', hist[0].op === '11' && hist[0].compMode === 'yearly', true);
+          assertEq('Storage history top entry monthlyAdd="500"', hist[0].monthlyAdd, '500');
           assertEq('Storage history second entry is op9 ndsRate=10', hist[1].op === '9' && hist[1].ndsRate === 10, true);
+
+          /* ================================================================
+           * 16. v2.6.0 StorageManager: Deduplication, pack->unit, Multi-List (<=5), fontScale, priceDisplayScale, monthlyAdd
+           * ================================================================ */
+          localStorage.setItem('price.v2.state', JSON.stringify({
+            version: 2,
+            tab: 'price',
+            theme: 'dark',
+            fontScale: 'lg',
+            priceDisplayScale: 'per100',
+            activeListId: 'missing-list',
+            products: [
+              { id: 77, name: 'A', price: '100', qty: '1', unit: 'pack', packCount: 1, promoType: 'none', promoVal: '' },
+              { id: 77, name: 'B', price: '200', qty: '2', unit: 'kg', packCount: 1, promoType: 'none', promoVal: '' }
+            ],
+            percent: { op: '11', v1: '1000', v2: '12', round: 2, months: 12, compMode: 'monthly', monthlyAdd: 1500 }
+          }));
+          var v26Mig = S.loadState();
+          assertEq('v2.6.0 Storage preserves fontScale=lg', v26Mig.fontScale, 'lg');
+          assertEq('v2.6.0 Storage preserves priceDisplayScale=per100', v26Mig.priceDisplayScale, 'per100');
+          assertEq('v2.6.0 Storage migrates products into 1 priceList', v26Mig.priceLists.length, 1);
+          assertEq('v2.6.0 Storage falls back activeListId to list-1', v26Mig.activeListId, 'list-1');
+          assertEq('v2.6.0 Storage normalizes unit pack -> unit', v26Mig.products[0].unit, 'unit');
+          assert('v2.6.0 Storage deduplicates duplicate product.id', v26Mig.products[0].id !== v26Mig.products[1].id && Number.isSafeInteger(v26Mig.products[1].id));
+          assertEq('v2.6.0 Storage sanitizes numeric monthlyAdd -> "1500"', v26Mig.percent.monthlyAdd, '1500');
+
+          // Invalid fontScale / priceDisplayScale + 7 priceLists capped at 5 + duplicate list ids
+          var sevenLists = [];
+          for (var li = 0; li < 7; li++) {
+            sevenLists.push({
+              id: 'dup-id',
+              name: 'Список ' + (li + 1),
+              targetQty: String(li + 1),
+              products: [
+                { id: 10 + li, name: 'X', price: '50', qty: '1', unit: 'pack' },
+                { id: 10 + li, name: 'Y', price: '60', qty: '1', unit: 'g' }
+              ]
+            });
+          }
+          localStorage.setItem('price.v2.state', JSON.stringify({
+            version: 2,
+            fontScale: 'huge',
+            priceDisplayScale: 'per1000',
+            activeListId: 'dup-id',
+            priceLists: sevenLists,
+            percent: { monthlyAdd: '12345678901234567890EXTRA' }
+          }));
+          var v26Cap = S.loadState();
+          assertEq('v2.6.0 Storage rejects invalid fontScale -> md', v26Cap.fontScale, 'md');
+          assertEq('v2.6.0 Storage rejects invalid priceDisplayScale -> base', v26Cap.priceDisplayScale, 'base');
+          assertEq('v2.6.0 Storage caps priceLists at 5', v26Cap.priceLists.length, 5);
+          var seenListIds = {};
+          v26Cap.priceLists.forEach(function(l) { seenListIds[l.id] = true; });
+          assertEq('v2.6.0 Storage deduplicates priceList ids', Object.keys(seenListIds).length, 5);
+          assertEq('v2.6.0 Storage normalizes pack inside priceLists', v26Cap.priceLists[0].products[0].unit, 'unit');
+          assert('v2.6.0 Storage deduplicates product ids inside priceLists', v26Cap.priceLists[0].products[0].id !== v26Cap.priceLists[0].products[1].id);
+          assertEq('v2.6.0 Storage truncates monthlyAdd <= 20 chars', v26Cap.percent.monthlyAdd.length, 20);
         } finally {
           backupKeys.forEach(function(k) {
             try {
@@ -870,6 +931,152 @@
             } catch (e) {}
           });
         }
+      }
+
+      /* ====================================================================
+       * 17. v2.6.0 CalcCore.evalSimpleExpr & Smart Input Normalization (AC-3)
+       * ==================================================================== */
+      assertEq('evalSimpleExpr 100+50 = 150', C.evalSimpleExpr('100+50'), 150);
+      assertEq('evalSimpleExpr 3*250 = 750', C.evalSimpleExpr('3*250'), 750);
+      assertEq('evalSimpleExpr precedence 200-20*2 = 160', C.evalSimpleExpr('200-20*2'), 160);
+      assertEq('evalSimpleExpr 10+20/4-3*2 = 9', C.evalSimpleExpr('10+20/4-3*2'), 9);
+      assertEq('evalSimpleExpr unicode ops 3×250−100÷4 = 725', C.evalSimpleExpr('3×250−100÷4'), 725);
+      assertEq('evalSimpleExpr unary minus -50+20 = -30', C.evalSimpleExpr('-50+20'), -30);
+      assertEq('evalSimpleExpr unary in term 10*-2 = -20', C.evalSimpleExpr('10*-2'), -20);
+      assertEq('evalSimpleExpr comma & NBSP "1\u00A0000,5 + 2\u202F000,25"', C.evalSimpleExpr('1\u00A0000,5 + 2\u202F000,25'), 3000.75);
+      assertEq('evalSimpleExpr leading dot .5+.5 = 1', C.evalSimpleExpr('.5+.5'), 1);
+      assertEq('evalSimpleExpr -0 normalized to +0', Object.is(C.evalSimpleExpr('-0'), 0), true);
+      assertEq('evalSimpleExpr -5+5 normalized to +0', Object.is(C.evalSimpleExpr('-5+5'), 0), true);
+      assert('evalSimpleExpr 100/0 -> NaN', isNaN(C.evalSimpleExpr('100/0')));
+      assert('evalSimpleExpr 10+5/0 -> NaN', isNaN(C.evalSimpleExpr('10+5/0')));
+      assertEq('evalSimpleExpr exactly 12 operands succeeds', C.evalSimpleExpr('1+1+1+1+1+1+1+1+1+1+1+1'), 12);
+      assert('evalSimpleExpr >12 operands (13) rejected -> NaN', isNaN(C.evalSimpleExpr('1+1+1+1+1+1+1+1+1+1+1+1+1')));
+      [
+        '', '   ', '+', '100+', '10*/2', '1..2', '(1+2)', null, undefined, NaN, Infinity,
+        'alert(1)', '1+alert(1)', '"><img src=x onerror=alert(1)>', 'javascript:alert(1)', 'constructor', '__proto__'
+      ].forEach(function(badExpr) {
+        assert('evalSimpleExpr rejects ' + String(badExpr), isNaN(C.evalSimpleExpr(badExpr)));
+      });
+
+      // Strict parseNum remains strict on .5, +5, 100%, expressions, currency
+      ['.5', '+5', '100%', '100+50', '1 126,83 ₽'].forEach(function(strictReject) {
+        assert('parseNum remains strict and rejects "' + strictReject + '"', isNaN(C.parseNum(strictReject)));
+      });
+
+      // Smart input normalization in calcPercent, calcItemUnitPrice, calcTargetSavings
+      assertEq('smart calcPercent +15% of 200 = 30', C.calcPercent('1', '+15', '200').res, 30);
+      assertEq('smart calcPercent ,5% of 200 = 1', C.calcPercent('1', ',5', '200').res, 1);
+      assertEq('smart calcPercent .5% of 200 = 1', C.calcPercent('1', '.5', '200').res, 1);
+      assertNear('smart calcPercent "15%" of "1 126,83 ₽"', C.calcPercent('1', '15%', '1 126,83 ₽').res, 169.0245, 1e-12);
+      assertNear('smart calcPercent "100+50" + "10%" = 165', C.calcPercent('3', '100+50', '10%').res, 165, 1e-12);
+      assert('smart calcPercent rejects XSS/JS', !!C.calcPercent('1', 'alert(1)', '100').error && !!C.calcPercent('1', '100', 'constructor').error);
+
+      var smartUnit = C.calcItemUnitPrice({ price: '3*250', qty: '500', unit: 'g' });
+      assertNear('smart calcItemUnitPrice 3*250 / 500g = 1500/kg', smartUnit.unitPrice, 1500, 1e-12);
+      var smartUnitRub = C.calcItemUnitPrice({ price: '1 126,83 ₽', qty: ',5', unit: 'kg' });
+      assertNear('smart calcItemUnitPrice "1 126,83 ₽" / ",5" kg = 2253.66', smartUnitRub.unitPrice, 2253.66, 1e-12);
+      assertEq('smart calcItemUnitPrice rejects XSS price', C.calcItemUnitPrice({ price: '"><img src=x onerror=alert(1)>', qty: '1', unit: 'kg' }).valid, false);
+
+      /* ====================================================================
+       * 18. v2.6.0 CalcDepositSchedule, Op 10 cost<=0, savingVsSecond (AC-2)
+       * ==================================================================== */
+      var schY6 = C.calcDepositSchedule(1000, 12, 6, 'yearly', 0);
+      assert('calcDepositSchedule yearly m=6 valid', !schY6.error);
+      assertNear('calcDepositSchedule yearly m=6 total = 1060', schY6.total, 1060, 1e-12);
+      assertNear('calcDepositSchedule yearly m=6 effectiveRate = 12', schY6.effectiveRate, 12, 1e-12);
+      assertEq('calcDepositSchedule yearly m=6 rows = 6', schY6.schedule.length, 6);
+      assertNear('calcDepositSchedule yearly m=6 row 1 balance = 1010', schY6.schedule[0].balance, 1010, 1e-12);
+      assertNear('calcDepositSchedule yearly m=6 row 6 balance = 1060', schY6.schedule[5].balance, 1060, 1e-12);
+
+      var schY12 = C.calcDepositSchedule(1000, 12, 12, 'yearly', 0);
+      assertNear('calcDepositSchedule yearly m=12 total = 1120', schY12.total, 1120, 1e-12);
+      assertNear('calcDepositSchedule yearly m=12 row 12 balance = 1120', schY12.schedule[11].balance, 1120, 1e-12);
+
+      var schY18 = C.calcDepositSchedule(1000, 12, 18, 'yearly', 0);
+      assertNear('calcDepositSchedule yearly m=18 row 12 balance = 1120', schY18.schedule[11].balance, 1120, 1e-12);
+      assertNear('calcDepositSchedule yearly m=18 total = 1187.2', schY18.total, 1187.2, 1e-12);
+      assertNear('calcDepositSchedule yearly m=18 row 18 balance = 1187.2', schY18.schedule[17].balance, 1187.2, 1e-12);
+
+      var schS18 = C.calcDepositSchedule(1000, 12, 18, 'simple', 0);
+      assertNear('calcDepositSchedule simple m=18 total = 1180', schS18.total, 1180, 1e-12);
+      assertNear('calcDepositSchedule simple m=18 effectiveRate = 12', schS18.effectiveRate, 12, 1e-12);
+      assertNear('calcDepositSchedule simple m=18 periodYieldPct = 18', schS18.periodYieldPct, 18, 1e-12);
+
+      var schAdd = C.calcDepositSchedule(1000, 12, 3, 'monthly', 500);
+      assert('calcDepositSchedule monthlyAdd=500 valid', !schAdd.error);
+      assertEq('calcDepositSchedule monthlyAdd=500 totalInvested = 2000', schAdd.totalInvested, 2000);
+      assertNear('calcDepositSchedule monthlyAdd=500 row 1 balance = 1010', schAdd.schedule[0].balance, 1010, 1e-12);
+      assertNear('calcDepositSchedule monthlyAdd=500 row 2 balance = 1525.1', schAdd.schedule[1].balance, 1525.1, 1e-12);
+      assertNear('calcDepositSchedule monthlyAdd=500 row 3 balance = 2045.351', schAdd.schedule[2].balance, 2045.351, 1e-12);
+      assertNear('calcDepositSchedule monthlyAdd=500 totalInterest = 45.351', schAdd.totalInterest, 45.351, 1e-12);
+
+      assert('calcDepositSchedule rejects negative monthlyAdd', !!C.calcDepositSchedule(1000, 12, 3, 'monthly', -50).error);
+      assert('calcDepositSchedule rejects non-numeric monthlyAdd', !!C.calcDepositSchedule(1000, 12, 3, 'monthly', 'abc').error);
+
+      var op11WithAdd = C.calcPercent('11', '1000', '12', 2, { months: 3, compMode: 'monthly', monthlyAdd: '500' });
+      assert('op11 monthlyAdd includes Внесено in formula', op11WithAdd.formula.indexOf('Внесено:') !== -1, op11WithAdd.formula);
+      assert('op11 monthlyAdd includes пополнение in step', op11WithAdd.step.indexOf('пополнение') !== -1, op11WithAdd.step);
+      assertEq('op11 monthlyAdd returns 3-row schedule', op11WithAdd.schedule.length, 3);
+
+      var op11WhitespaceAdd = C.calcPercent('11', '1000', '12', 2, { months: 3, compMode: 'monthly', monthlyAdd: '   ' });
+      assert('op11 monthlyAdd="   " treated as 0 without error', !op11WhitespaceAdd.error && op11WhitespaceAdd.totalInvested === 1000);
+      var schWhitespaceAdd = C.calcDepositSchedule(1000, 12, 3, 'monthly', '   ');
+      assert('calcDepositSchedule monthlyAdd="   " treated as 0', !schWhitespaceAdd.error && schWhitespaceAdd.monthlyAdd === 0);
+
+      // Op 10 cost <= 0
+      assert('op10 cost=0 returns error', !!C.calcPercent('10', '0', '20').error);
+      assert('op10 cost=-10 returns error', !!C.calcPercent('10', '-10', '20').error);
+
+      // calcTargetSavings savingVsSecond with 3+ items + smart expr targetQty
+      var comp3Items = C.compareProducts([
+        { name: 'Лучший', price: '100', qty: '1', unit: 'kg' },
+        { name: 'Второй', price: '120', qty: '1', unit: 'kg' },
+        { name: 'Дорогой', price: '200', qty: '1', unit: 'kg' }
+      ]);
+      var sav3 = C.calcTargetSavings(comp3Items, '1+1', 'kg');
+      assert('calcTargetSavings 3+ items valid with smart expr "1+1"', sav3.valid === true);
+      assertEq('calcTargetSavings 3+ items bestTotal = 200', sav3.bestTotal, 200);
+      assertEq('calcTargetSavings 3+ items savingTotal (vs max) = 200', sav3.savingTotal, 200);
+      assertEq('calcTargetSavings 3+ items savingVsSecond = 40', sav3.savingVsSecond, 40);
+
+      /* ====================================================================
+       * 19. v2.6.0 AppUtils Share Payload Codec (AC-4)
+       * ==================================================================== */
+      var U = window.AppUtils;
+      assert('AppUtils loaded', !!U);
+      if (U) {
+        var shareSample = {
+          v: 1,
+          name: 'Молоко 🥛',
+          targetQty: '2,5',
+          items: [
+            { n: 'Сыр 50% "><img src=x onerror=alert(1)>', p: '199,90', q: '200', u: 'g' },
+            { n: 'Сыр 2', p: '450', q: '1', u: 'kg' }
+          ]
+        };
+        var encoded = U.encodeSharePayload(shareSample);
+        assert('encodeSharePayload produces URL-safe Base64 <= 1500 chars', !!encoded && /^[A-Za-z0-9\-_]+$/.test(encoded) && encoded.length <= 1500);
+        var decoded = U.decodeSharePayload(encoded);
+        assert('decodeSharePayload roundtrip preserves Unicode & XSS as inert strings',
+          !!decoded && decoded.name === 'Молоко 🥛' && decoded.items.length === 2 && decoded.items[0].n === shareSample.items[0].n);
+
+        // Reject oversized > 1500 chars
+        var oversizedObj = { items: [] };
+        for (var oi = 0; oi < 80; oi++) {
+          oversizedObj.items.push({ n: 'Товар длинное имя ' + oi, p: '123.45', q: '500', u: 'g' });
+        }
+        assertEq('encodeSharePayload rejects >1500 char payload -> ""', U.encodeSharePayload(oversizedObj), '');
+        assertEq('decodeSharePayload rejects >1500 char string -> null', U.decodeSharePayload(new Array(1502).join('A')), null);
+
+        // Reject invalid/non-object/XSS payloads
+        assertEq('encodeSharePayload rejects null -> ""', U.encodeSharePayload(null), '');
+        assertEq('encodeSharePayload rejects primitive -> ""', U.encodeSharePayload('abc'), '');
+        [
+          '', null, undefined, 'abc+def=', '"><img src=x onerror=alert(1)>', 'javascript:alert(1)',
+          btoa('"string"').replace(/=+$/, ''), btoa('{broken_json').replace(/=+$/, '')
+        ].forEach(function(badStr) {
+          assertEq('decodeSharePayload rejects invalid payload: ' + String(badStr), U.decodeSharePayload(badStr), null);
+        });
       }
 
       /* Print results */

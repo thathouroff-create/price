@@ -650,8 +650,8 @@
     promoWarn.setAttribute('role', 'status');
     promoPanel.appendChild(promoWarn);
 
-    togglePromoInput(card, p.promoType);
     card.appendChild(promoPanel);
+    togglePromoInput(card, p.promoType);
 
     // Card Result Row
     var resRow = document.createElement('div');

@@ -5,7 +5,7 @@
 **Умный калькулятор выгодных цен и универсальный калькулятор процентов**  
 *Быстрое, строго безопасное и полностью автономное PWA без единой внешней зависимости.*
 
-[![Version](https://img.shields.io/badge/Version-v2.6.1-0ea5e9?style=flat-square)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-v2.6.2-0ea5e9?style=flat-square)](CHANGELOG.md)
 [![PWA Ready](https://img.shields.io/badge/PWA-Installable-2563eb?style=flat-square&logo=pwa&logoColor=white)](https://thathouroff-create.github.io/price/)
 [![Security](https://img.shields.io/badge/SAST-0%20Findings-15803d?style=flat-square)](#безопасность-и-приватность)
 [![Layout](https://img.shields.io/badge/Layout-Pixel--Perfect%20(320px%2B)-22c55e?style=flat-square)](#дизайн-и-доступность)
@@ -13,7 +13,7 @@
 [![Offline](https://img.shields.io/badge/Offline-100%25-6366f1?style=flat-square)](#безопасность-и-приватность)
 [![License](https://img.shields.io/badge/License-MIT-64748b?style=flat-square)](LICENSE)
 
-[**Открыть приложение →**](https://thathouroff-create.github.io/price/) · [Что нового в v2.6.1](#что-нового-в-v261) · [Возможности](#возможности) · [Установка](#установка-на-телефон-и-пк) · [Тесты](#тестирование-и-контроль-качества) · [Roadmap](ROADMAP.md)
+[**Открыть приложение →**](https://thathouroff-create.github.io/price/) · [Что нового в v2.6.2](#что-нового-в-v262) · [Возможности](#возможности) · [Установка](#установка-на-телефон-и-пк) · [Тесты](#тестирование-и-контроль-качества) · [Roadmap](ROADMAP.md)
 
 </div>
 
@@ -28,14 +28,15 @@
 
 ---
 
-## Что нового в v2.6.1
+## Что нового в v2.6.2
 
+- **Мгновенный свайп с любой точки экрана (v2.6.2):** живое следование за пальцем на GPU (`translate3d` + snap), работа поверх кнопок и полей ввода с подавлением случайного `click`, быстрый порог (`>= 32px` или флик `>= 20px`) и нулевая задержка при переключении вкладок (`scheduleSave()`).
 - **Компактная мобильная эргономика (v2.6.1):** 6 чипов пресетов процентов (`5%..50%`) в 1 строку на всех экранах от `320px`, полностью скрытый `#globalToast` без полосы над навигацией Android, и компактный режим карточек цен (результат встроен в `.card-top`), чтобы 2 товара помещались на экран `375×812` без прокрутки.
 
 - **Мультисписки и масштаб 100 г/мл:** панель `#priceListsBar` (до 5 корзин сравнения), переключатель `#priceScaleBtn` (`За 1 кг / За 100 г` и `За 1 л / За 100 мл`), расширенный расчёт целевой экономии против 2-го места и шаринг сравнения по компактной ссылке `#price?d=...` (`#priceShareLinkBtn`).
 - **Вклад Pro с пополнением и графиком:** точное помесячное моделирование (`CalcCore.calcDepositSchedule`), банковская ежегодная капитализация, ежемесячное пополнение (`#pctMonthlyAddInput`), сворачиваемый график по месяцам `#pctDepositSchedule` и кнопка цепочки `#pctUseResultBtn` (`↪ В поле 1`).
 - **Умный ввод и выражения (`CalcCore.evalSimpleExpr`):** безопасный парсер арифметических выражений (`+`, `-`, `*`, `/`, `×`, `÷`, `−` без `eval`) и поддержка вводных знаков `+`, `,5`/`.5`, `₽`/`%`.
-- **Размер шрифта, WCAG AA и PWA-живучесть:** кнопка `#fontScaleBtn` (`А` / `А+` / `А−`) в шапке с анти-FOUC, неблокирующий баннер обновления `#swUpdateBanner`, единый CTA установки, `sw.js` (`price-v2.6.1`, `updateViaCache: 'none'`), оптимизированные иконки (`apple-touch-icon-180.png`, `icon-maskable-512.png` ~13 КБ) и `<meta name="referrer" content="no-referrer">`.
+- **Размер шрифта, WCAG AA и PWA-живучесть:** кнопка `#fontScaleBtn` (`А` / `А+` / `А−`) в шапке с анти-FOUC, неблокирующий баннер обновления `#swUpdateBanner`, единый CTA установки, `sw.js` (`price-v2.6.2`, `updateViaCache: 'none'`), оптимизированные иконки (`apple-touch-icon-180.png`, `icon-maskable-512.png` ~13 КБ) и `<meta name="referrer" content="no-referrer">`.
 
 Полный список изменений — в [CHANGELOG.md](CHANGELOG.md).
 
@@ -106,7 +107,7 @@ flowchart LR
     APP --> ST["js/storage.js\n(валидация price.v2.*)"]
     UP --> CORE
     UQ --> CORE
-    SW["sw.js\n(price-v2.6.1, App Shell)"] -. кэш .- HTML
+    SW["sw.js\n(price-v2.6.2, App Shell)"] -. кэш .- HTML
 ```
 
 - **Нулевые внешние зависимости:** нет CDN, шрифтов, библиотек или аналитики — только локальный Vanilla JS, CSS и SVG/PNG-иконки.
@@ -120,7 +121,7 @@ flowchart LR
 - **4 темы и 3 размера шрифта:** Тёмная, Светлая, Индиго и живая **Авто** (`prefers-color-scheme`) + кнопка `#fontScaleBtn` (`А` / `А+` / `А−`) с анти-FOUC скриптом `js/theme-init.js` и динамическим `<meta name="theme-color">`.
 - **WCAG AA:** проверенный контраст во всех темах (включая `--red-light: #b91c1c` на светлом фоне); масштабирование через `rem` + `--font-scale` (`0.85x–1.35x`) и разрешённый `pinch-to-zoom`.
 - **Адаптивность `320px–1440px+`:** без горизонтальной прокрутки и обрезания символов, поддержка `100dvh` и `env(safe-area-inset-*)`, адаптивный sticky-заголовок вкладок.
-- **Управление:** строгий свайп между вкладками (`>= 48px`, `dx > dy * 1.5`, не срабатывает на формулах и списках), навигация с клавиатуры, `role="combobox"`/`role="listbox"`/`role="tab"`, `aria-live="polite"`, `prefers-reduced-motion`, зоны нажатия `>= 36px`.
+- **Управление:** мгновенный 60fps свайп с живым следованием за пальцем из любой точки экрана (`>= 32px` или быстрый флик `>= 20px`, не срабатывает в открытом списке и при горизонтальной прокрутке формул/таблицы), навигация с клавиатуры, `role="combobox"`/`role="listbox"`/`role="tab"`, `aria-live="polite"`, `prefers-reduced-motion`, зоны нажатия `>= 36px`.
 
 ---
 
@@ -132,7 +133,7 @@ flowchart LR
   font-src 'self'; manifest-src 'self'; connect-src 'self';
   base-uri 'none'; form-action 'none'; object-src 'none';
   ```
-- **Защита от DOM XSS:** 0 вызовов `innerHTML`, 0 inline `style=` в HTML, 0 `.style.*` мутаций в JS; все пользовательские строки выводятся через `textContent`/`value`, SVG-иконки создаются через `createElementNS`.
+- **Защита от DOM XSS:** 0 вызовов `innerHTML`, 0 inline `style=` в HTML, 0 мутаций вёрстки `.style.*` в JS (CSSOM `track.style.transform` используется исключительно для 60fps GPU-перетаскивания при свайпе и совместим со строгим `style-src 'self'`); все пользовательские строки выводятся через `textContent`/`value`, SVG-иконки создаются через `createElementNS`.
 - **Безопасность на общем origin `*.github.io`:**
   - Service Worker очищает только кэши с префиксом `price-v`, кэширует исключительно `GET` same-origin ответы (`res.type === 'basic'`, `http(s):`), поддерживает неразрушающее обновление (`reg.waiting` + тост «Обновить»).
   - `localStorage` трактуется как недоверенный ввод: whitelist операций `1–12`, ставок НДС и режимов капитализации, `hasOwnProperty` при обращениях к словарям, фильтрация записей истории.
@@ -191,8 +192,8 @@ price/
 ├── .nojekyll                   # Отключение Jekyll на GitHub Pages
 ├── index.html                  # Разметка приложения и строгий CSP
 ├── manifest.json               # PWA-манифест (id, scope, icons, shortcuts)
-├── sw.js                       # Service Worker (price-v2.6.1)
-├── VERSION                     # Текущая версия (2.6.1)
+├── sw.js                       # Service Worker (price-v2.6.2)
+├── VERSION                     # Текущая версия (2.6.2)
 ├── CHANGELOG.md                # Подробная история изменений
 ├── ROADMAP.md                  # Статус релизов и план развития
 ├── LICENSE                     # Лицензия MIT

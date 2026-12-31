@@ -13,6 +13,9 @@
   var pendingUpdateWorker = null;
   var infoToastTimer = null;
   var saveDebounceTimer = null;
+  var swipeRafId = 0;
+  var swipeSnapTimer = null;
+  var activeSnapCleanup = null;
   var lastSwUpdateCheck = 0;
   var deferredInstallPrompt = null;
   var SW_UPDATE_THROTTLE_MS = 60000;
@@ -139,10 +142,27 @@
     } catch (e) {}
   }
 
+  function cancelActiveSnap(commitPending) {
+    if (swipeRafId && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(swipeRafId);
+      swipeRafId = 0;
+    }
+    if (swipeSnapTimer) {
+      clearTimeout(swipeSnapTimer);
+      swipeSnapTimer = null;
+    }
+    if (typeof activeSnapCleanup === 'function') {
+      var fn = activeSnapCleanup;
+      activeSnapCleanup = null;
+      fn(commitPending);
+    }
+  }
+
   function handleStorageSync(e) {
     if (!e || !window.StorageManager) return;
     if (e.key === 'price.v2.state' && e.newValue) {
       clearTimeout(saveDebounceTimer);
+      cancelActiveSnap(false);
       var nextState = window.StorageManager.loadState();
       state = nextState;
       applyTheme(state.theme);
@@ -205,50 +225,235 @@
     });
   }
 
+  function isSwipeBlockedTarget(target) {
+    var el = target && target.nodeType === 3 ? target.parentElement : target;
+    if (!el || !el.closest) return false;
+    if (el.closest('input[type="range"], .deposit-schedule-wrap, [data-no-swipe]')) {
+      return true;
+    }
+    var listbox = el.closest('#pctOpListbox');
+    if (listbox && !listbox.hidden && !listbox.classList.contains('is-hidden')) {
+      return true;
+    }
+    var formula = el.closest('.formula-display');
+    if (formula && formula.scrollWidth > formula.clientWidth + 1) {
+      return true;
+    }
+    return false;
+  }
+
   function setupSwipe() {
     var startX = 0;
     var startY = 0;
     var startTime = 0;
     var isSwiping = false;
+    var axisLocked = null;
+    var currentDragPx = 0;
+    var suppressClickUntil = 0;
 
-    document.addEventListener('touchstart', function(e) {
-      if (e.touches.length !== 1) return;
-      var target = e.target;
-      if (target && target.closest && target.closest('input, select, textarea, button, .formula-display, .deposit-schedule-wrap, #pctOpListbox, [data-no-swipe], .pill-toggle, .delete-card-btn, .swap-btn, .clear-pct-btn, .pwa-dismiss-btn, .pwa-confirm-btn')) {
-        isSwiping = false;
+    function resetSwipeVisuals() {
+      if (swipeRafId && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(swipeRafId);
+        swipeRafId = 0;
+      }
+      var viewport = document.getElementById('panelsViewport');
+      var track = document.getElementById('panelsTrack');
+      if (viewport) viewport.classList.remove('is-swiping');
+      if (track) {
+        track.classList.remove('is-snapping');
+        track.style.transform = '';
+      }
+    }
+
+    document.addEventListener('keydown', function() {
+      suppressClickUntil = 0;
+    }, true);
+
+    document.addEventListener('click', function(e) {
+      if (e && e.isTrusted && e.detail === 0) {
+        suppressClickUntil = 0;
         return;
       }
+      if (Date.now() < suppressClickUntil) {
+        suppressClickUntil = 0;
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    }, true);
+
+    document.addEventListener('touchstart', function(e) {
+      suppressClickUntil = 0;
+      if (e.touches.length !== 1) {
+        isSwiping = false;
+        axisLocked = null;
+        cancelActiveSnap(false);
+        resetSwipeVisuals();
+        return;
+      }
+      if (isSwipeBlockedTarget(e.target)) {
+        isSwiping = false;
+        axisLocked = null;
+        return;
+      }
+      cancelActiveSnap(true);
       isSwiping = true;
+      axisLocked = null;
+      currentDragPx = 0;
       startX = e.touches[0].clientX;
       startY = e.touches[0].clientY;
       startTime = Date.now();
     }, { passive: true });
 
+    document.addEventListener('touchmove', function(e) {
+      if (!isSwiping || e.touches.length !== 1 || axisLocked === 'y') return;
+
+      var touch = e.touches[0];
+      var dx = touch.clientX - startX;
+      var dy = touch.clientY - startY;
+
+      if (!axisLocked) {
+        if (Math.abs(dy) >= 8 && Math.abs(dy) >= Math.abs(dx)) {
+          axisLocked = 'y';
+          isSwiping = false;
+          return;
+        } else if (Math.abs(dx) >= 8 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+          axisLocked = 'x';
+        } else {
+          return;
+        }
+      }
+
+      var viewport = document.getElementById('panelsViewport');
+      var track = document.getElementById('panelsTrack');
+      if (!viewport || !track) return;
+
+      var panelWidth = viewport.clientWidth || 375;
+      var basePx = state.tab === 'percent' ? -panelWidth : 0;
+      var nextPx = basePx + dx;
+
+      if (state.tab === 'price' && dx > 0) {
+        nextPx = dx * 0.22;
+      } else if (state.tab === 'percent' && dx < 0) {
+        nextPx = basePx + dx * 0.22;
+      } else {
+        nextPx = Math.max(-panelWidth, Math.min(0, nextPx));
+      }
+
+      currentDragPx = nextPx;
+      track.classList.remove('is-snapping');
+      if (!viewport.classList.contains('is-swiping')) {
+        track.style.transform = 'translate3d(' + currentDragPx + 'px, 0, 0)';
+        viewport.classList.add('is-swiping');
+      } else if (typeof requestAnimationFrame === 'function') {
+        if (swipeRafId) cancelAnimationFrame(swipeRafId);
+        swipeRafId = requestAnimationFrame(function() {
+          swipeRafId = 0;
+          track.style.transform = 'translate3d(' + currentDragPx + 'px, 0, 0)';
+        });
+      } else {
+        track.style.transform = 'translate3d(' + currentDragPx + 'px, 0, 0)';
+      }
+    }, { passive: true });
+
     document.addEventListener('touchend', function(e) {
-      if (!isSwiping || e.changedTouches.length !== 1) return;
+      if (e.changedTouches.length !== 1) {
+        if (isSwiping && e.touches.length === 0) {
+          isSwiping = false;
+          axisLocked = null;
+          cancelActiveSnap(false);
+          resetSwipeVisuals();
+        }
+        return;
+      }
+      if (!isSwiping) return;
       isSwiping = false;
 
       var endX = e.changedTouches[0].clientX;
       var endY = e.changedTouches[0].clientY;
-      var deltaX = endX - startX;
-      var deltaY = endY - startY;
-      var elapsed = Date.now() - startTime;
+      var dx = endX - startX;
+      var dy = endY - startY;
+      var elapsed = Math.max(1, Date.now() - startTime);
+      var vx = dx / elapsed;
+      var wasAxisX = axisLocked === 'x';
+      var wasAxisY = axisLocked === 'y';
+      axisLocked = null;
 
-      if (Math.abs(deltaX) >= 48 && Math.abs(deltaX) > Math.abs(deltaY) * 1.5 && elapsed <= 600) {
-        if (deltaX < 0) {
-          if (state.tab === 'price') {
-            switchTab('percent', 'slide-left');
-          }
-        } else {
-          if (state.tab === 'percent') {
-            switchTab('price', 'slide-right');
-          }
+      if (wasAxisY) return;
+
+      var angleOk = Math.abs(dx) > Math.abs(dy) * 1.2;
+      var distOrFlickOk = Math.abs(dx) >= 32 || (Math.abs(dx) >= 20 && Math.abs(vx) >= 0.35);
+      var validDir = (dx < 0 && state.tab === 'price') || (dx > 0 && state.tab === 'percent');
+      var shouldSwitch = angleOk && distOrFlickOk && validDir;
+
+      if (wasAxisX) {
+        suppressClickUntil = Date.now() + 350;
+      }
+      if (shouldSwitch && document.activeElement && document.activeElement !== document.body && typeof document.activeElement.blur === 'function') {
+        document.activeElement.blur();
+      }
+
+      var viewport = document.getElementById('panelsViewport');
+      var track = document.getElementById('panelsTrack');
+      if (viewport && track && viewport.classList.contains('is-swiping')) {
+        if (swipeRafId && typeof cancelAnimationFrame === 'function') {
+          cancelAnimationFrame(swipeRafId);
+          swipeRafId = 0;
         }
+
+        var panelWidth = viewport.clientWidth || 375;
+        var targetTab = shouldSwitch ? (state.tab === 'price' ? 'percent' : 'price') : state.tab;
+        var targetPx = targetTab === 'percent' ? -panelWidth : 0;
+        var reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        var settled = false;
+
+        var finishSnap = function(commit) {
+          if (settled) return;
+          settled = true;
+          activeSnapCleanup = null;
+          if (swipeSnapTimer) {
+            clearTimeout(swipeSnapTimer);
+            swipeSnapTimer = null;
+          }
+          track.removeEventListener('transitionend', onTransitionEnd);
+          resetSwipeVisuals();
+          if (commit && shouldSwitch) {
+            switchTab(targetTab, null, false, true);
+          }
+        };
+
+        var onTransitionEnd = function(ev) {
+          if (ev && ev.target === track && ev.propertyName === 'transform') {
+            finishSnap(true);
+          }
+        };
+
+        if (reducedMotion || Math.abs(currentDragPx - targetPx) < 0.5) {
+          finishSnap(true);
+          return;
+        }
+
+        activeSnapCleanup = finishSnap;
+        track.addEventListener('transitionend', onTransitionEnd);
+        track.classList.add('is-snapping');
+        track.style.transform = 'translate3d(' + targetPx + 'px, 0, 0)';
+        swipeSnapTimer = setTimeout(function() {
+          finishSnap(true);
+        }, 220);
+        return;
+      }
+
+      if (shouldSwitch) {
+        var nextTab = dx < 0 ? 'percent' : 'price';
+        var dir = dx < 0 ? 'slide-left' : 'slide-right';
+        switchTab(nextTab, dir);
       }
     }, { passive: true });
 
     document.addEventListener('touchcancel', function() {
       isSwiping = false;
+      axisLocked = null;
+      cancelActiveSnap(false);
+      resetSwipeVisuals();
     }, { passive: true });
   }
 
@@ -345,12 +550,13 @@
     });
   }
 
-  function switchTab(tabKey, direction, skipSave) {
+  function switchTab(tabKey, direction, skipSave, skipAnim) {
+    cancelActiveSnap(false);
     if (tabKey !== 'price' && tabKey !== 'percent') tabKey = 'price';
     var prevTab = state.tab;
     state.tab = tabKey;
     if (!skipSave) {
-      saveNow();
+      scheduleSave();
       triggerHaptic(10);
     }
 
@@ -377,12 +583,19 @@
     if (panelPercent) panelPercent.classList.toggle('active', tabKey === 'percent');
 
     var activePanel = tabKey === 'price' ? panelPrice : panelPercent;
-    if (activePanel && prevTab && prevTab !== tabKey) {
+    if (!skipAnim && activePanel && prevTab && prevTab !== tabKey) {
       activePanel.classList.add(animClass);
     }
 
     if (history.replaceState) {
-      history.replaceState(null, '', '#' + tabKey);
+      var nextHash = '#' + tabKey;
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(function() {
+          history.replaceState(null, '', nextHash);
+        });
+      } else {
+        history.replaceState(null, '', nextHash);
+      }
     }
   }
 

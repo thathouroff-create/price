@@ -3,6 +3,13 @@
 Все заметные изменения проекта документируются в этом файле.
 Формат соответствует [Keep a Changelog](https://keepachangelog.com/ru/1.0.0/).
 
+## [2.6.2] — 2026-12-31
+
+### ⚡ Производительность и UX свайпа (Changed)
+- **Мгновенный 60fps свайп с живым следованием за пальцем:** в `index.html` панели обёрнуты в `.panels-viewport` / `.panels-track` (`overscroll-behavior-x: contain`), а в `js/app.js` добавлен direction-lock на `touchmove` (`|dx| >= 8px`, `|dx| > |dy| * 1.2`) с плавным перетаскиванием через `requestAnimationFrame` + `translate3d` и snap-переходом (`0.16s`).
+- **Свайп из любой точки экрана:** жест теперь срабатывает поверх кнопок, полей ввода, меток и карточек (блокируется только в открытом `#pctOpListbox`, прокручиваемой таблице `.deposit-schedule-wrap`, `[data-no-swipe]` и длинных скроллящихся `.formula-display`). После завершённого свайпа подавляется случайный `click` и снимается фокус с активного поля.
+- **Ускоренный порог и отклик `switchTab()`:** переключение при `|dx| >= 32px` или быстром флике (`|dx| >= 20px` и `|vx| >= 0.35 px/ms`); синхронный `saveNow()` заменён на `scheduleSave()`, а `history.replaceState` отложен в `requestAnimationFrame`.
+
 ## [2.6.1] — 2026-12-31
 
 ### 🎨 Улучшения мобильной вёрстки и UX (Changed & Fixed)

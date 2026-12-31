@@ -9,7 +9,7 @@
   <h1>Running Swipe & Tabs Test Suite...</h1>
   <div id="output"></div>
 
-  <!-- Test DOM replicating index.html structure -->
+  <!-- Test DOM replicating index.html structure (Calc+ v2.6.2) -->
   <div class="app-container">
     <aside id="pwaInstallBanner" class="pwa-install-banner is-hidden" aria-label="Предложение установки">
       <div class="pwa-install-text"><span class="pwa-install-desc">Запуск с экрана и работа офлайн</span></div>
@@ -37,18 +37,21 @@
     </header>
 
     <nav class="tabs-nav" role="tablist">
-      <button type="button" class="tab-btn" role="tab" id="tabPrice" data-tab="price" aria-selected="true">
+      <button type="button" class="tab-btn" role="tab" id="tabPrice" data-tab="price" aria-selected="true" aria-controls="panelPrice" tabindex="0">
         <svg class="tab-icon" width="18" height="18"><path d="M0 0"/></svg>
         <span class="tab-label-full">Сравнение цен</span>
       </button>
-      <button type="button" class="tab-btn" role="tab" id="tabPercent" data-tab="percent" aria-selected="false">
+      <button type="button" class="tab-btn" role="tab" id="tabPercent" data-tab="percent" aria-selected="false" aria-controls="panelPercent" tabindex="-1">
         <svg class="tab-icon" width="18" height="18"><path d="M0 0"/></svg>
         <span class="tab-label-full">Проценты</span>
       </button>
     </nav>
-    <main id="testMain">
-      <section class="tab-panel active" id="panelPrice"></section>
-      <section class="tab-panel" id="panelPercent"></section>
+
+    <main class="panels-viewport" id="panelsViewport">
+      <div class="panels-track" id="panelsTrack">
+        <section class="tab-panel active" role="tabpanel" id="panelPrice" aria-labelledby="tabPrice"></section>
+        <section class="tab-panel" role="tabpanel" id="panelPercent" aria-labelledby="tabPercent"></section>
+      </div>
     </main>
   </div>
 
@@ -96,106 +99,333 @@
         }
       }
 
-      /* 1. Check tab buttons and icons */
+      function createTouchEvent(type, el, x, y, extraTouches) {
+        var evt;
+        try {
+          var t1 = new Touch({ identifier: 1, target: el, clientX: x, clientY: y });
+          var list = extraTouches ? [t1, new Touch({ identifier: 2, target: el, clientX: x + 20, clientY: y })] : [t1];
+          evt = new TouchEvent(type, { touches: list, changedTouches: [t1], bubbles: true, cancelable: true });
+        } catch (e) {
+          evt = document.createEvent('Event');
+          evt.initEvent(type, true, true);
+          var tObj = { clientX: x, clientY: y, target: el };
+          evt.touches = extraTouches ? [tObj, { clientX: x + 20, clientY: y, target: el }] : [tObj];
+          evt.changedTouches = [tObj];
+        }
+        return evt;
+      }
+
+      function withControlledNow(fn) {
+        var origNow = Date.now;
+        var currentNow = origNow() - 5000;
+        Date.now = function() { return currentNow; };
+        try {
+          fn(function(ms) { currentNow += ms; });
+        } finally {
+          Date.now = origNow;
+        }
+      }
+
+      /* 1. Check tab buttons, icons, and v2.6.2 viewport/track DOM */
       var tabPrice = document.getElementById('tabPrice');
       var tabPercent = document.getElementById('tabPercent');
+      var panelPrice = document.getElementById('panelPrice');
+      var panelPercent = document.getElementById('panelPercent');
+      var panelsViewport = document.getElementById('panelsViewport');
+      var panelsTrack = document.getElementById('panelsTrack');
+
       assert('tabPrice exists', !!tabPrice);
       assert('tabPercent exists', !!tabPercent);
+      assert('panelsViewport exists', !!panelsViewport);
+      assert('panelsTrack exists inside panelsViewport', !!panelsTrack && panelsTrack.parentNode === panelsViewport);
+      assert('AC-3: panelsViewport has overscroll-behavior-x: contain',
+        window.getComputedStyle(panelsViewport).overscrollBehaviorX === 'contain',
+        window.getComputedStyle(panelsViewport).overscrollBehaviorX);
 
       var priceSvg = tabPrice.querySelector('svg.tab-icon');
       var percentSvg = tabPercent.querySelector('svg.tab-icon');
       assert('tabPrice has SVG icon', !!priceSvg);
       assert('tabPercent has SVG icon', !!percentSvg);
 
-      /* 2. Check tab switching */
+      /* 2. Check switchTab ARIA, tabindex, active state, debounced scheduleSave() & pagehide flush (AC-3) */
+      tabPrice.click();
+      window.dispatchEvent(new Event('pagehide'));
+      var storedBeforeSwitch = JSON.parse(localStorage.getItem('price.v2.state') || '{}');
+      assert('pagehide flushed initial price tab to localStorage', storedBeforeSwitch.tab === 'price', storedBeforeSwitch.tab);
+
       tabPercent.click();
-      assert('tabPercent selected after click', tabPercent.getAttribute('aria-selected') === 'true');
-      var panelPercent = document.getElementById('panelPercent');
-      assert('panelPercent active after click', panelPercent && panelPercent.classList.contains('active'));
+      assert('tabPercent aria-selected="true" after click', tabPercent.getAttribute('aria-selected') === 'true');
+      assert('tabPercent tabindex="0" after click', tabPercent.getAttribute('tabindex') === '0');
+      assert('tabPrice aria-selected="false" after click', tabPrice.getAttribute('aria-selected') === 'false');
+      assert('tabPrice tabindex="-1" after click', tabPrice.getAttribute('tabindex') === '-1');
+      assert('panelPercent active after click', panelPercent.classList.contains('active'));
+      assert('panelPrice inactive & display:none after click',
+        !panelPrice.classList.contains('active') && window.getComputedStyle(panelPrice).display === 'none');
+
+      var storedRightAfterSwitch = JSON.parse(localStorage.getItem('price.v2.state') || '{}');
+      assert('AC-3: switchTab uses debounced scheduleSave (not synchronous saveNow)',
+        storedRightAfterSwitch.tab === 'price',
+        'storedTab=' + storedRightAfterSwitch.tab);
+
+      window.dispatchEvent(new Event('pagehide'));
+      var storedAfterFlush = JSON.parse(localStorage.getItem('price.v2.state') || '{}');
+      assert('AC-3: pagehide flushes scheduled tab switch to localStorage',
+        storedAfterFlush.tab === 'percent',
+        'storedTab=' + storedAfterFlush.tab);
 
       tabPrice.click();
-      assert('tabPrice selected after click', tabPrice.getAttribute('aria-selected') === 'true');
-      var panelPrice = document.getElementById('panelPrice');
-      assert('panelPrice active after click', panelPrice && panelPrice.classList.contains('active'));
+      assert('tabPrice aria-selected="true" and tabindex="0" after switch back',
+        tabPrice.getAttribute('aria-selected') === 'true' && tabPrice.getAttribute('tabindex') === '0');
+      assert('panelPrice active after switch back', panelPrice.classList.contains('active'));
 
-      /* 3. Check Swipe Navigation */
-      var mainEl = document.getElementById('testMain');
-      assert('main element exists for swipe', !!mainEl);
-
-      function createTouchEvent(type, el, x, y) {
-        var evt;
-        try {
-          var touch = new Touch({ identifier: Date.now(), target: el, clientX: x, clientY: y });
-          evt = new TouchEvent(type, { touches: [touch], changedTouches: [touch], bubbles: true });
-        } catch (e) {
-          evt = document.createEvent('Event');
-          evt.initEvent(type, true, true);
-          evt.touches = [{ clientX: x, clientY: y, target: el }];
-          evt.changedTouches = [{ clientX: x, clientY: y, target: el }];
-        }
-        return evt;
-      }
-
-      // Ensure on price tab first
+      /* 3. Basic Swipe Navigation */
       tabPrice.click();
-      assert('Starting on price tab', panelPrice.classList.contains('active'));
-
-      // Swipe Left: x: 250 -> 100 (deltaX = -150)
-      mainEl.dispatchEvent(createTouchEvent('touchstart', mainEl, 250, 100));
-      mainEl.dispatchEvent(createTouchEvent('touchend', mainEl, 100, 100));
-
+      panelsViewport.dispatchEvent(createTouchEvent('touchstart', panelsViewport, 250, 100));
+      panelsViewport.dispatchEvent(createTouchEvent('touchend', panelsViewport, 100, 100));
       assert('Swipe left switched to percent tab', panelPercent.classList.contains('active'));
-      assert('panelPercent has slide-left class', panelPercent.classList.contains('slide-left'));
+      assert('panelPercent has slide-left class on quick swipe', panelPercent.classList.contains('slide-left'));
 
-      // Swipe Right: x: 100 -> 250 (deltaX = +150)
-      mainEl.dispatchEvent(createTouchEvent('touchstart', mainEl, 100, 100));
-      mainEl.dispatchEvent(createTouchEvent('touchend', mainEl, 250, 100));
-
+      panelsViewport.dispatchEvent(createTouchEvent('touchstart', panelsViewport, 100, 100));
+      panelsViewport.dispatchEvent(createTouchEvent('touchend', panelsViewport, 250, 100));
       assert('Swipe right switched back to price tab', panelPrice.classList.contains('active'));
-      assert('panelPrice has slide-right class', panelPrice.classList.contains('slide-right'));
+      assert('panelPrice has slide-right class on quick swipe', panelPrice.classList.contains('slide-right'));
 
-      /* 3b. Swipe Thresholds (>= 48px and |deltaX| > |deltaY| * 1.5) */
+      // Multi-touch gesture should be ignored
+      panelsViewport.dispatchEvent(createTouchEvent('touchstart', panelsViewport, 250, 100, true));
+      panelsViewport.dispatchEvent(createTouchEvent('touchend', panelsViewport, 80, 100));
+      assert('Multi-touch swipe does NOT switch tab', panelPrice.classList.contains('active'));
+
+      /* 3b. v2.6.2 Swipe Thresholds (>= 32px OR fast flick >= 20px & |vx| >= 0.35; |dx| > |dy| * 1.2) (AC-2) */
+      withControlledNow(function(advance) {
+        tabPrice.click();
+
+        // Slow 31px drag (200ms -> |vx|=0.155 < 0.35, |dx|=31 < 32) -> must NOT switch
+        panelsViewport.dispatchEvent(createTouchEvent('touchstart', panelsViewport, 200, 100));
+        advance(200);
+        panelsViewport.dispatchEvent(createTouchEvent('touchend', panelsViewport, 169, 100));
+        assert('AC-2: Slow swipe 31px (< 32px, |vx|=0.155) does NOT switch tab',
+          panelPrice.classList.contains('active') && !panelPercent.classList.contains('active'));
+
+        // Slow 32px drag (200ms -> |vx|=0.16 < 0.35, |dx|=32 >= 32) -> SHOULD switch
+        panelsViewport.dispatchEvent(createTouchEvent('touchstart', panelsViewport, 200, 100));
+        advance(200);
+        panelsViewport.dispatchEvent(createTouchEvent('touchend', panelsViewport, 168, 100));
+        assert('AC-2: Slow swipe 32px (>= 32px) switches to percent tab',
+          panelPercent.classList.contains('active'));
+
+        // Fast flick 19px (< 20px, 40ms -> |vx|=0.475) -> must NOT switch
+        panelsViewport.dispatchEvent(createTouchEvent('touchstart', panelsViewport, 100, 100));
+        advance(40);
+        panelsViewport.dispatchEvent(createTouchEvent('touchend', panelsViewport, 119, 100));
+        assert('AC-2: Short fast flick 19px (< 20px) does NOT switch tab',
+          panelPercent.classList.contains('active'));
+
+        // Slow 20px drag (100ms -> |vx|=0.20 < 0.35) -> must NOT switch
+        panelsViewport.dispatchEvent(createTouchEvent('touchstart', panelsViewport, 100, 100));
+        advance(100);
+        panelsViewport.dispatchEvent(createTouchEvent('touchend', panelsViewport, 120, 100));
+        assert('AC-2: Slow 20px swipe (|vx|=0.20 < 0.35) does NOT switch tab',
+          panelPercent.classList.contains('active'));
+
+        // Fast flick 20px (40ms -> |vx|=0.50 >= 0.35) -> SHOULD switch back to price
+        panelsViewport.dispatchEvent(createTouchEvent('touchstart', panelsViewport, 100, 100));
+        advance(40);
+        panelsViewport.dispatchEvent(createTouchEvent('touchend', panelsViewport, 120, 100));
+        assert('AC-2: Fast flick 20px (|vx|=0.50 >= 0.35) switches back to price tab',
+          panelPrice.classList.contains('active'));
+
+        // Angle ratio: dx=-60, dy=50 -> 60 <= 50 * 1.2 (60) -> must NOT switch
+        panelsViewport.dispatchEvent(createTouchEvent('touchstart', panelsViewport, 200, 100));
+        advance(200);
+        panelsViewport.dispatchEvent(createTouchEvent('touchend', panelsViewport, 140, 150));
+        assert('AC-2: Diagonal swipe 60px vs 50px (ratio 1.2, not > 1.2) does NOT switch',
+          panelPrice.classList.contains('active'));
+
+        // Angle ratio: dx=-61, dy=50 -> 61 > 60 -> SHOULD switch
+        panelsViewport.dispatchEvent(createTouchEvent('touchstart', panelsViewport, 200, 100));
+        advance(200);
+        panelsViewport.dispatchEvent(createTouchEvent('touchend', panelsViewport, 139, 150));
+        assert('AC-2: Diagonal swipe 61px vs 50px (ratio 1.22 > 1.2) switches to percent',
+          panelPercent.classList.contains('active'));
+      });
+
+      /* 3c. Swipe starting from interactive controls (button, input, .pill-toggle, closed #pctOpTrigger) (AC-1) */
       tabPrice.click();
-      // 47px < 48px -> should NOT switch
-      mainEl.dispatchEvent(createTouchEvent('touchstart', mainEl, 200, 100));
-      mainEl.dispatchEvent(createTouchEvent('touchend', mainEl, 153, 100));
-      assert('Swipe 47px (< 48px) does NOT switch tab', panelPrice.classList.contains('active') && !panelPercent.classList.contains('active'));
+      var priceBtn = panelPrice.querySelector('button');
+      assert('button exists inside panelPrice', !!priceBtn);
+      priceBtn.dispatchEvent(createTouchEvent('touchstart', priceBtn, 250, 100));
+      priceBtn.dispatchEvent(createTouchEvent('touchend', priceBtn, 150, 100));
+      assert('AC-1: Swipe starting on button switches from price to percent', panelPercent.classList.contains('active'));
 
-      // 48px >= 48px -> SHOULD switch
-      mainEl.dispatchEvent(createTouchEvent('touchstart', mainEl, 200, 100));
-      mainEl.dispatchEvent(createTouchEvent('touchend', mainEl, 152, 100));
-      assert('Swipe 48px (>= 48px) switches to percent tab', panelPercent.classList.contains('active'));
-
-      // Angle ratio: deltaX = +60, deltaY = +40 -> 60 <= 40 * 1.5 (60) -> should NOT switch
-      mainEl.dispatchEvent(createTouchEvent('touchstart', mainEl, 100, 100));
-      mainEl.dispatchEvent(createTouchEvent('touchend', mainEl, 160, 140));
-      assert('Diagonal swipe 60px vs 40px (ratio 1.5, not > 1.5) does NOT switch tab', panelPercent.classList.contains('active'));
-
-      // Angle ratio: deltaX = +70, deltaY = +40 -> 70 > 60 -> SHOULD switch
-      mainEl.dispatchEvent(createTouchEvent('touchstart', mainEl, 100, 100));
-      mainEl.dispatchEvent(createTouchEvent('touchend', mainEl, 170, 140));
-      assert('Swipe 70px vs 40px (ratio 1.75 > 1.5) switches back to price tab', panelPrice.classList.contains('active'));
-
-      /* 3c. Swipe blocked inside .formula-display and #pctOpListbox */
-      tabPercent.click();
-      var formulaDisplay = document.getElementById('pctFormulaBox');
-      assert('.formula-display exists inside panelPercent', !!formulaDisplay && formulaDisplay.classList.contains('formula-display'));
-      formulaDisplay.dispatchEvent(createTouchEvent('touchstart', formulaDisplay, 100, 100));
-      formulaDisplay.dispatchEvent(createTouchEvent('touchend', formulaDisplay, 260, 100));
-      assert('Swipe inside .formula-display is blocked (stays on percent tab)', panelPercent.classList.contains('active'));
-
+      // Closed #pctOpTrigger -> swipe right switches back to price
       var opTrigger = document.getElementById('pctOpTrigger');
       var opListbox = document.getElementById('pctOpListbox');
       assert('pctOpTrigger & pctOpListbox exist', !!opTrigger && !!opListbox);
+      opTrigger.dispatchEvent(createTouchEvent('touchstart', opTrigger, 100, 100));
+      opTrigger.dispatchEvent(createTouchEvent('touchend', opTrigger, 220, 100));
+      assert('AC-1: Swipe starting on closed #pctOpTrigger switches to price', panelPrice.classList.contains('active'));
+
+      // Input inside panelPrice -> swipe left switches to percent
+      var priceInput = panelPrice.querySelector('input.input-price');
+      assert('input.input-price exists inside panelPrice', !!priceInput);
+      priceInput.dispatchEvent(createTouchEvent('touchstart', priceInput, 250, 100));
+      priceInput.dispatchEvent(createTouchEvent('touchend', priceInput, 150, 100));
+      assert('AC-1: Swipe starting on input switches from price to percent', panelPercent.classList.contains('active'));
+
+      // .pill-toggle inside panelPrice -> swipe left switches to percent
+      tabPrice.click();
+      var pillToggle = panelPrice.querySelector('.pill-toggle');
+      assert('.pill-toggle exists inside panelPrice', !!pillToggle);
+      pillToggle.dispatchEvent(createTouchEvent('touchstart', pillToggle, 250, 100));
+      pillToggle.dispatchEvent(createTouchEvent('touchend', pillToggle, 150, 100));
+      assert('AC-1: Swipe starting on .pill-toggle switches from price to percent', panelPercent.classList.contains('active'));
+
+      /* 3d. Swipe blocked inside scrollable / opt-out regions & allowed in non-overflowing .formula-display (AC-1) */
+      tabPercent.click();
+      var formulaDisplay = document.getElementById('pctFormulaBox');
+      var pctResultCard = document.getElementById('pctResultCard');
+      assert('.formula-display exists inside panelPercent', !!formulaDisplay && formulaDisplay.classList.contains('formula-display'));
+
+      // Non-overflowing .formula-display -> SHOULD switch
+      if (pctResultCard) pctResultCard.classList.add('visible');
+      formulaDisplay.textContent = '10 + 5 = 15';
+      formulaDisplay.style.maxWidth = '';
+      formulaDisplay.style.whiteSpace = '';
+      assert('Non-overflowing .formula-display has scrollWidth <= clientWidth + 1',
+        formulaDisplay.scrollWidth <= formulaDisplay.clientWidth + 1,
+        'sw=' + formulaDisplay.scrollWidth + ', cw=' + formulaDisplay.clientWidth);
+      formulaDisplay.dispatchEvent(createTouchEvent('touchstart', formulaDisplay, 100, 100));
+      formulaDisplay.dispatchEvent(createTouchEvent('touchend', formulaDisplay, 260, 100));
+      assert('AC-1: Swipe on non-overflowing .formula-display is ALLOWED (switches to price)',
+        panelPrice.classList.contains('active'));
+
+      // Overflowing .formula-display -> MUST be blocked
+      tabPercent.click();
+      if (pctResultCard) pctResultCard.classList.add('visible');
+      formulaDisplay.style.maxWidth = '60px';
+      formulaDisplay.style.whiteSpace = 'nowrap';
+      formulaDisplay.textContent = '1000000000000 * 15% + 2000000000000 = 3500000000000';
+      assert('Overflowing .formula-display has scrollWidth > clientWidth + 1',
+        formulaDisplay.scrollWidth > formulaDisplay.clientWidth + 1,
+        'sw=' + formulaDisplay.scrollWidth + ', cw=' + formulaDisplay.clientWidth);
+      formulaDisplay.dispatchEvent(createTouchEvent('touchstart', formulaDisplay, 100, 100));
+      formulaDisplay.dispatchEvent(createTouchEvent('touchend', formulaDisplay, 260, 100));
+      assert('AC-1: Swipe inside overflowing .formula-display is BLOCKED (stays on percent)',
+        panelPercent.classList.contains('active'));
+      formulaDisplay.style.maxWidth = '';
+      formulaDisplay.style.whiteSpace = '';
+
+      // Open #pctOpListbox -> MUST be blocked (Element and AUD-04 Text node target)
       opTrigger.click();
       var listboxGroupLabel = opListbox.querySelector('.pct-op-group-label') || opListbox;
       listboxGroupLabel.dispatchEvent(createTouchEvent('touchstart', listboxGroupLabel, 100, 100));
       listboxGroupLabel.dispatchEvent(createTouchEvent('touchend', listboxGroupLabel, 260, 100));
-      assert('Swipe inside #pctOpListbox is blocked (stays on percent tab)', panelPercent.classList.contains('active'));
-      // Close dropdown cleanly
-      opTrigger.click();
+      assert('AC-1: Swipe inside open #pctOpListbox is BLOCKED (stays on percent)',
+        panelPercent.classList.contains('active'));
+      var listboxTextNode = (listboxGroupLabel.firstChild && listboxGroupLabel.firstChild.nodeType === 3)
+        ? listboxGroupLabel.firstChild
+        : listboxGroupLabel.appendChild(document.createTextNode('Группа'));
+      assert('AUD-04: #pctOpListbox target is a Text node (nodeType === 3)', listboxTextNode.nodeType === 3);
+      listboxTextNode.dispatchEvent(createTouchEvent('touchstart', listboxTextNode, 100, 100));
+      listboxTextNode.dispatchEvent(createTouchEvent('touchend', listboxTextNode, 260, 100));
+      assert('AUD-04: Swipe starting on Text node inside open #pctOpListbox is BLOCKED',
+        panelPercent.classList.contains('active'));
+      opTrigger.click(); // close dropdown
 
-      /* 3d. #swUpdateBanner & non-blocking showToast (AC-1) */
+      // .deposit-schedule-wrap -> MUST be blocked (Element and AUD-04 Text node target)
+      var depositWrap = document.querySelector('#pctDepositSchedule .deposit-schedule-wrap');
+      assert('.deposit-schedule-wrap exists inside panelPercent', !!depositWrap);
+      depositWrap.dispatchEvent(createTouchEvent('touchstart', depositWrap, 100, 100));
+      depositWrap.dispatchEvent(createTouchEvent('touchend', depositWrap, 260, 100));
+      assert('AC-1: Swipe inside .deposit-schedule-wrap is BLOCKED (stays on percent)',
+        panelPercent.classList.contains('active'));
+      var depTextNode = document.createTextNode('График');
+      depositWrap.appendChild(depTextNode);
+      assert('AUD-04: .deposit-schedule-wrap target is a Text node (nodeType === 3)', depTextNode.nodeType === 3);
+      depTextNode.dispatchEvent(createTouchEvent('touchstart', depTextNode, 100, 100));
+      depTextNode.dispatchEvent(createTouchEvent('touchend', depTextNode, 260, 100));
+      assert('AUD-04: Swipe starting on Text node inside .deposit-schedule-wrap is BLOCKED',
+        panelPercent.classList.contains('active'));
+      depositWrap.removeChild(depTextNode);
+
+      // [data-no-swipe] -> MUST be blocked
+      var noSwipeBox = document.createElement('div');
+      noSwipeBox.setAttribute('data-no-swipe', '');
+      var noSwipeChild = document.createElement('span');
+      noSwipeChild.textContent = 'No swipe';
+      noSwipeBox.appendChild(noSwipeChild);
+      panelPercent.appendChild(noSwipeBox);
+      noSwipeChild.dispatchEvent(createTouchEvent('touchstart', noSwipeChild, 100, 100));
+      noSwipeChild.dispatchEvent(createTouchEvent('touchend', noSwipeChild, 260, 100));
+      assert('AC-1: Swipe inside [data-no-swipe] is BLOCKED (stays on percent)',
+        panelPercent.classList.contains('active'));
+      noSwipeBox.remove();
+
+      // input[type="range"] -> MUST be blocked
+      var rangeEl = document.createElement('input');
+      rangeEl.type = 'range';
+      panelPercent.appendChild(rangeEl);
+      rangeEl.dispatchEvent(createTouchEvent('touchstart', rangeEl, 100, 100));
+      rangeEl.dispatchEvent(createTouchEvent('touchend', rangeEl, 260, 100));
+      assert('AC-1: Swipe on input[type="range"] is BLOCKED (stays on percent)',
+        panelPercent.classList.contains('active'));
+      rangeEl.remove();
+
+      /* 3e. Live touchmove vertical lock & touchcancel cleanup (AC-2) */
+      tabPrice.click();
+      // Vertical movement: dy = 16 >= 8 and dy >= dx -> must NOT add .is-swiping or switch
+      panelsViewport.dispatchEvent(createTouchEvent('touchstart', panelsViewport, 200, 100));
+      panelsViewport.dispatchEvent(createTouchEvent('touchmove', panelsViewport, 202, 116));
+      assert('AC-2: Vertical touchmove (dy=16, dx=2) does NOT add .is-swiping',
+        !panelsViewport.classList.contains('is-swiping'));
+      assert('AC-2: Vertical touchmove leaves panelsTrack transform empty',
+        panelsTrack.style.transform === '');
+      // Even a subsequent horizontal touchend after vertical lock must NOT switch
+      panelsViewport.dispatchEvent(createTouchEvent('touchend', panelsViewport, 100, 116));
+      assert('AC-2: touchend after vertical lock does NOT switch tab',
+        panelPrice.classList.contains('active') && !panelPercent.classList.contains('active'));
+
+      // touchcancel during active drag resets .is-swiping, .is-snapping, and transform
+      panelsViewport.dispatchEvent(createTouchEvent('touchstart', panelsViewport, 250, 100));
+      panelsViewport.dispatchEvent(createTouchEvent('touchmove', panelsViewport, 180, 100));
+      assert('AC-2: Horizontal touchmove adds .is-swiping on panelsViewport',
+        panelsViewport.classList.contains('is-swiping'));
+      panelsViewport.dispatchEvent(createTouchEvent('touchcancel', panelsViewport, 180, 100));
+      assert('AC-2: touchcancel removes .is-swiping, .is-snapping and clears transform',
+        !panelsViewport.classList.contains('is-swiping') &&
+        !panelsTrack.classList.contains('is-snapping') &&
+        panelsTrack.style.transform === '');
+      assert('AC-2: touchcancel keeps current tab (price)', panelPrice.classList.contains('active'));
+
+      // touchcancel during snapping also resets visuals and cancels commit
+      panelsViewport.dispatchEvent(createTouchEvent('touchstart', panelsViewport, 250, 100));
+      panelsViewport.dispatchEvent(createTouchEvent('touchmove', panelsViewport, 180, 100));
+      panelsViewport.dispatchEvent(createTouchEvent('touchend', panelsViewport, 160, 100));
+      // Immediately clear suppressClickUntil side-effect isn't needed before touchcancel; cancel snap now:
+      panelsViewport.dispatchEvent(createTouchEvent('touchcancel', panelsViewport, 160, 100));
+      assert('AC-2: touchcancel mid-snap resets .is-swiping/.is-snapping/transform',
+        !panelsViewport.classList.contains('is-swiping') &&
+        !panelsTrack.classList.contains('is-snapping') &&
+        panelsTrack.style.transform === '');
+      assert('AC-2: touchcancel mid-snap cancels tab commit (stays on price)',
+        panelPrice.classList.contains('active'));
+
+      // AUD-02: 2-finger touch during active horizontal drag cleanly removes .is-swiping and transform
+      panelsViewport.dispatchEvent(createTouchEvent('touchstart', panelsViewport, 250, 100));
+      panelsViewport.dispatchEvent(createTouchEvent('touchmove', panelsViewport, 180, 100));
+      assert('AUD-02 setup: active drag sets .is-swiping and non-empty transform',
+        panelsViewport.classList.contains('is-swiping') && panelsTrack.style.transform !== '');
+      panelsViewport.dispatchEvent(createTouchEvent('touchstart', panelsViewport, 180, 100, true));
+      assert('AUD-02: 2-finger touchstart during active drag removes .is-swiping/.is-snapping and clears transform',
+        !panelsViewport.classList.contains('is-swiping') &&
+        !panelsTrack.classList.contains('is-snapping') &&
+        panelsTrack.style.transform === '',
+        'swiping=' + panelsViewport.classList.contains('is-swiping') + ', transform=' + panelsTrack.style.transform);
+      panelsViewport.dispatchEvent(createTouchEvent('touchend', panelsViewport, 100, 100));
+      assert('AUD-02: touchend after 2-finger abort keeps current tab (price)',
+        panelPrice.classList.contains('active'));
+
+      /* 3f. #swUpdateBanner & non-blocking showToast */
       var swBanner = document.getElementById('swUpdateBanner');
       var swApply = document.getElementById('swUpdateApply');
       var swDismiss = document.getElementById('swUpdateDismiss');
@@ -209,6 +439,10 @@
         globalToast.querySelector('.toast-text').textContent === 'Тест уведомление' &&
         !swBanner.classList.contains('is-hidden'));
 
+      // Note: clear any pending suppressClickUntil before clicking banner buttons
+      // (a single harmless click on body consumes it if active from mid-snap test above)
+      document.body.click();
+
       swDismiss.click();
       assert('swUpdateDismiss hides swUpdateBanner', swBanner.classList.contains('is-hidden'));
 
@@ -216,7 +450,7 @@
       swApply.click();
       assert('swUpdateApply hides swUpdateBanner', swBanner.classList.contains('is-hidden'));
 
-      /* 3e. Single Install CTA behavior (AC-1) */
+      /* 3g. Single Install CTA behavior */
       var installBanner = document.getElementById('pwaInstallBanner');
       var installBtn = document.getElementById('installAppBtn');
       var dismissBtn = document.getElementById('pwaInstallDismiss');
@@ -233,7 +467,7 @@
       assert('Dismiss reveals #installAppBtn', !installBtn.classList.contains('is-hidden'));
       assert('Dismiss persists price.v2.installDismissed = 1', localStorage.getItem('price.v2.installDismissed') === '1');
 
-      /* 3f. #fontScaleBtn cycling (AC-5) */
+      /* 3h. #fontScaleBtn cycling */
       var fontScaleBtn = document.getElementById('fontScaleBtn');
       assert('fontScaleBtn cycles md -> lg -> sm -> md', (function() {
         var s0 = document.documentElement.getAttribute('data-font-scale');
@@ -246,74 +480,194 @@
         return s0 === 'md' && s1 === 'lg' && s2 === 'sm' && s3 === 'md';
       })());
 
-      /* 3g. Cross-tab StorageEvent cancels pending saveDebounceTimer (AC-4) */
+      /* 4. Async Phase: Live rAF translate3d drag, capture-phase click suppression, input blur, snap completion, normal tap, and cross-tab StorageEvent */
       tabPrice.click();
-      var firstPriceInput = document.querySelector('#panelPrice .input-price');
-      assert('firstPriceInput exists for debounce test', !!firstPriceInput);
-      firstPriceInput.value = '999';
-      firstPriceInput.dispatchEvent(new Event('input', { bubbles: true }));
+      var clickProbeBtn = document.createElement('button');
+      clickProbeBtn.type = 'button';
+      clickProbeBtn.textContent = 'Probe';
+      var probeClicks = 0;
+      clickProbeBtn.addEventListener('click', function() { probeClicks++; });
+      panelPrice.appendChild(clickProbeBtn);
 
-      var externalState = {
-        version: 2,
-        tab: 'percent',
-        theme: 'light',
-        fontScale: 'lg',
-        priceDisplayScale: 'base',
-        activeListId: 'list-1',
-        priceTargetQty: '',
-        products: [
-          { id: 1, name: 'Внешний', price: '111', qty: '1', unit: 'kg', packCount: 1, promoType: 'none', promoVal: '' },
-          { id: 2, name: 'Внешний2', price: '222', qty: '1', unit: 'kg', packCount: 1, promoType: 'none', promoVal: '' }
-        ],
-        priceLists: [
-          {
-            id: 'list-1',
-            name: 'Список 1',
-            targetQty: '',
-            products: [
-              { id: 1, name: 'Внешний', price: '111', qty: '1', unit: 'kg', packCount: 1, promoType: 'none', promoVal: '' },
-              { id: 2, name: 'Внешний2', price: '222', qty: '1', unit: 'kg', packCount: 1, promoType: 'none', promoVal: '' }
-            ]
-          }
-        ],
-        percent: { op: '1', v1: '', v2: '', round: 2, ndsMode: 1, ndsRate: 22, months: 12, compMode: 'monthly', monthlyAdd: '', recentOps: [] }
-      };
-      var externalJson = JSON.stringify(externalState);
-      localStorage.setItem('price.v2.state', externalJson);
-      window.dispatchEvent(new StorageEvent('storage', { key: 'price.v2.state', newValue: externalJson }));
+      // Focus input to verify blur() on horizontal swipe switch
+      priceInput.focus();
+      var wasFocusedBeforeDrag = document.activeElement === priceInput;
 
-      assert('StorageEvent syncs tab to percent', panelPercent.classList.contains('active'));
-      assert('StorageEvent syncs theme to light', document.documentElement.getAttribute('data-theme') === 'light');
-      assert('StorageEvent syncs fontScale to lg', document.documentElement.getAttribute('data-font-scale') === 'lg');
+      // Start horizontal drag from price tab (dx = -60, dy = 2)
+      clickProbeBtn.dispatchEvent(createTouchEvent('touchstart', clickProbeBtn, 260, 100));
+      clickProbeBtn.dispatchEvent(createTouchEvent('touchmove', clickProbeBtn, 200, 102));
+      assert('AC-2: Live drag sets .is-swiping on #panelsViewport', panelsViewport.classList.contains('is-swiping'));
 
-      setTimeout(function() {
-        var storedAfterWait = JSON.parse(localStorage.getItem('price.v2.state') || '{}');
-        assert('Pending saveDebounceTimer was cancelled (external state not overwritten by 999)',
-          storedAfterWait.products && storedAfterWait.products[0] && storedAfterWait.products[0].price === '111',
-          'actualPrice=' + (storedAfterWait.products && storedAfterWait.products[0] ? storedAfterWait.products[0].price : 'none'));
+      requestAnimationFrame(function() {
+        var dragTransform = panelsTrack.style.transform || '';
+        assert('AC-2: Live horizontal touchmove applies translate3d(-60px, 0, 0) on #panelsTrack',
+          /^translate3d\(-60px,\s*0(px)?,\s*0(px)?\)$/.test(dragTransform),
+          'transform=' + dragTransform);
+        assert('AC-2: Both panels rendered during .is-swiping',
+          window.getComputedStyle(panelPrice).display !== 'none' &&
+          window.getComputedStyle(panelPercent).display !== 'none');
 
-        if (window.StorageManager) {
-          window.StorageManager.saveState = function() { return true; };
-        }
-        if (window.__swipeTestKeys && window.__swipeTestBackup) {
-          window.__swipeTestKeys.forEach(function(k) {
-            try {
-              if (window.__swipeTestBackup[k] === null) localStorage.removeItem(k);
-              else localStorage.setItem(k, window.__swipeTestBackup[k]);
-            } catch (e) {}
-          });
+        // Complete drag (dx = -70) -> should snap to percent, blur input, and suppress accidental click
+        clickProbeBtn.dispatchEvent(createTouchEvent('touchend', clickProbeBtn, 190, 102));
+        if (wasFocusedBeforeDrag) {
+          assert('AC-1: Focused input is blurred after horizontal swipe switch', document.activeElement !== priceInput);
         }
 
-        /* 4. Output results */
-        var outPre = document.createElement('pre');
-        outPre.id = 'result';
-        var summary = 'TOTAL=' + (passed + failed) + ' PASS=' + passed + ' FAIL=' + failed;
-        if (failLog.length > 0) {
-          summary += '\n' + failLog.join('\n');
-        }
-        outPre.textContent = summary;
-        document.body.appendChild(outPre);
-      }, 350);
+        // Capture-phase click suppression check right after horizontal drag
+        clickProbeBtn.click();
+        assert('AC-1: Capture-phase listener suppresses accidental click after horizontal drag',
+          probeClicks === 0, 'probeClicks=' + probeClicks);
+
+        // Wait for snap completion (220ms fallback timer -> wait 260ms)
+        setTimeout(function() {
+          assert('AC-2: Snap completes and switches to percent tab', panelPercent.classList.contains('active'));
+          assert('AC-2: After snap, .is-swiping and .is-snapping are removed and transform cleared',
+            !panelsViewport.classList.contains('is-swiping') &&
+            !panelsTrack.classList.contains('is-snapping') &&
+            panelsTrack.style.transform === '',
+            'swiping=' + panelsViewport.classList.contains('is-swiping') +
+            ', snapping=' + panelsTrack.classList.contains('is-snapping') +
+            ', transform=' + panelsTrack.style.transform);
+          assert('AC-2: After snap, inactive panel returns to display:none',
+            window.getComputedStyle(panelPrice).display === 'none',
+            window.getComputedStyle(panelPrice).display);
+
+          // Normal tap (< 8px movement) MUST still fire click
+          tabPrice.click();
+          clickProbeBtn.dispatchEvent(createTouchEvent('touchstart', clickProbeBtn, 200, 100));
+          clickProbeBtn.dispatchEvent(createTouchEvent('touchmove', clickProbeBtn, 203, 102));
+          clickProbeBtn.dispatchEvent(createTouchEvent('touchend', clickProbeBtn, 203, 102));
+          clickProbeBtn.click();
+          assert('AC-1: Normal tap (< 8px) still fires click normally',
+            probeClicks === 1, 'probeClicks=' + probeClicks);
+
+          // AUD-01a: keydown clears suppressClickUntil immediately after horizontal drag
+          clickProbeBtn.dispatchEvent(createTouchEvent('touchstart', clickProbeBtn, 260, 100));
+          clickProbeBtn.dispatchEvent(createTouchEvent('touchmove', clickProbeBtn, 200, 100));
+          clickProbeBtn.dispatchEvent(createTouchEvent('touchend', clickProbeBtn, 190, 100));
+          panelsViewport.dispatchEvent(createTouchEvent('touchcancel', panelsViewport, 190, 100));
+          document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+          clickProbeBtn.click();
+          assert('AUD-01: keydown clears suppressClickUntil so subsequent click fires',
+            probeClicks === 2, 'probeClicks=' + probeClicks);
+
+          // AUD-01b: touchstart clears suppressClickUntil immediately after horizontal drag
+          clickProbeBtn.dispatchEvent(createTouchEvent('touchstart', clickProbeBtn, 260, 100));
+          clickProbeBtn.dispatchEvent(createTouchEvent('touchmove', clickProbeBtn, 200, 100));
+          clickProbeBtn.dispatchEvent(createTouchEvent('touchend', clickProbeBtn, 190, 100));
+          panelsViewport.dispatchEvent(createTouchEvent('touchcancel', panelsViewport, 190, 100));
+          clickProbeBtn.dispatchEvent(createTouchEvent('touchstart', clickProbeBtn, 200, 100));
+          clickProbeBtn.dispatchEvent(createTouchEvent('touchend', clickProbeBtn, 200, 100));
+          clickProbeBtn.click();
+          assert('AUD-01: touchstart clears suppressClickUntil so subsequent tap click fires',
+            probeClicks === 3, 'probeClicks=' + probeClicks);
+          clickProbeBtn.remove();
+
+          // AUD-03: Clicking #tabPrice mid-snap toward percent cancels snap and keeps price tab
+          tabPrice.click();
+          panelsViewport.dispatchEvent(createTouchEvent('touchstart', panelsViewport, 260, 100));
+          panelsViewport.dispatchEvent(createTouchEvent('touchmove', panelsViewport, 200, 100));
+          panelsViewport.dispatchEvent(createTouchEvent('touchend', panelsViewport, 185, 100));
+          assert('AUD-03 setup: snap toward percent is in progress (.is-snapping)',
+            panelsViewport.classList.contains('is-swiping') && panelsTrack.classList.contains('is-snapping'));
+          // Clear suppressClickUntil via keydown (does not cancel snap), then click #tabPrice mid-snap
+          document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+          tabPrice.click();
+          assert('AUD-03: Clicking #tabPrice mid-snap cancels .is-swiping/.is-snapping/transform immediately',
+            !panelsViewport.classList.contains('is-swiping') &&
+            !panelsTrack.classList.contains('is-snapping') &&
+            panelsTrack.style.transform === '' &&
+            panelPrice.classList.contains('active'));
+
+          // Wait past the 220ms snap timer to verify the cancelled snap does NOT overwrite the user's chosen tab
+          setTimeout(function() {
+            assert('AUD-03: After snap timer window (260ms), chosen #tabPrice remains active',
+              panelPrice.classList.contains('active') && !panelPercent.classList.contains('active'));
+
+            // AUD-03 reverse check: mid-snap from percent toward price, clicking #tabPercent keeps percent
+            tabPercent.click();
+            panelsViewport.dispatchEvent(createTouchEvent('touchstart', panelsViewport, 100, 100));
+            panelsViewport.dispatchEvent(createTouchEvent('touchmove', panelsViewport, 170, 100));
+            panelsViewport.dispatchEvent(createTouchEvent('touchend', panelsViewport, 185, 100));
+            document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+            tabPercent.click();
+            assert('AUD-03: Clicking #tabPercent mid-snap cancels snap and keeps percent active',
+              !panelsViewport.classList.contains('is-swiping') &&
+              !panelsTrack.classList.contains('is-snapping') &&
+              panelsTrack.style.transform === '' &&
+              panelPercent.classList.contains('active'));
+
+            /* 5. Cross-tab StorageEvent cancels pending saveDebounceTimer */
+            tabPrice.click();
+            var firstPriceInput = document.querySelector('#panelPrice .input-price');
+            assert('firstPriceInput exists for debounce test', !!firstPriceInput);
+            firstPriceInput.value = '999';
+            firstPriceInput.dispatchEvent(new Event('input', { bubbles: true }));
+
+            var externalState = {
+              version: 2,
+              tab: 'percent',
+              theme: 'light',
+              fontScale: 'lg',
+              priceDisplayScale: 'base',
+              activeListId: 'list-1',
+              priceTargetQty: '',
+              products: [
+                { id: 1, name: 'Внешний', price: '111', qty: '1', unit: 'kg', packCount: 1, promoType: 'none', promoVal: '' },
+                { id: 2, name: 'Внешний2', price: '222', qty: '1', unit: 'kg', packCount: 1, promoType: 'none', promoVal: '' }
+              ],
+              priceLists: [
+                {
+                  id: 'list-1',
+                  name: 'Список 1',
+                  targetQty: '',
+                  products: [
+                    { id: 1, name: 'Внешний', price: '111', qty: '1', unit: 'kg', packCount: 1, promoType: 'none', promoVal: '' },
+                    { id: 2, name: 'Внешний2', price: '222', qty: '1', unit: 'kg', packCount: 1, promoType: 'none', promoVal: '' }
+                  ]
+                }
+              ],
+              percent: { op: '1', v1: '', v2: '', round: 2, ndsMode: 1, ndsRate: 22, months: 12, compMode: 'monthly', monthlyAdd: '', recentOps: [] }
+            };
+            var externalJson = JSON.stringify(externalState);
+            localStorage.setItem('price.v2.state', externalJson);
+            window.dispatchEvent(new StorageEvent('storage', { key: 'price.v2.state', newValue: externalJson }));
+
+            assert('StorageEvent syncs tab to percent', panelPercent.classList.contains('active'));
+            assert('StorageEvent syncs theme to light', document.documentElement.getAttribute('data-theme') === 'light');
+            assert('StorageEvent syncs fontScale to lg', document.documentElement.getAttribute('data-font-scale') === 'lg');
+
+            setTimeout(function() {
+              var storedAfterWait = JSON.parse(localStorage.getItem('price.v2.state') || '{}');
+              assert('Pending saveDebounceTimer was cancelled (external state not overwritten by 999)',
+                storedAfterWait.products && storedAfterWait.products[0] && storedAfterWait.products[0].price === '111',
+                'actualPrice=' + (storedAfterWait.products && storedAfterWait.products[0] ? storedAfterWait.products[0].price : 'none'));
+
+              if (window.StorageManager) {
+                window.StorageManager.saveState = function() { return true; };
+              }
+              if (window.__swipeTestKeys && window.__swipeTestBackup) {
+                window.__swipeTestKeys.forEach(function(k) {
+                  try {
+                    if (window.__swipeTestBackup[k] === null) localStorage.removeItem(k);
+                    else localStorage.setItem(k, window.__swipeTestBackup[k]);
+                  } catch (e) {}
+                });
+              }
+
+              /* 6. Output results */
+              var outPre = document.createElement('pre');
+              outPre.id = 'result';
+              var summary = 'TOTAL=' + (passed + failed) + ' PASS=' + passed + ' FAIL=' + failed;
+              if (failLog.length > 0) {
+                summary += '\n' + failLog.join('\n');
+              }
+              outPre.textContent = summary;
+              document.body.appendChild(outPre);
+            }, 320);
+          }, 260);
+        }, 260);
+      });
     })();
   </script>
 </body>

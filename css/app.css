@@ -422,6 +422,34 @@ body {
 }
 
 /* Cards & Sections */
+.panels-viewport {
+  overflow-x: clip;
+  overscroll-behavior-x: contain;
+  width: 100%;
+}
+
+.panels-track {
+  width: 100%;
+}
+
+.panels-viewport.is-swiping .panels-track {
+  display: flex;
+  width: 200%;
+  will-change: transform;
+}
+
+.panels-viewport.is-swiping .panels-track.is-snapping {
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.panels-viewport.is-swiping .tab-panel {
+  display: block;
+  flex: 0 0 50%;
+  width: 50%;
+  min-width: 0;
+  animation: none;
+}
+
 .tab-panel {
   display: none;
   touch-action: pan-y;

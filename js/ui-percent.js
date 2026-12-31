@@ -396,7 +396,6 @@
     var dropdown = document.createElement('div');
     dropdown.className = 'pct-op-dropdown';
     dropdown.id = 'pctOpDropdown';
-    dropdown.setAttribute('data-no-swipe', 'true');
 
     var trigger = document.createElement('button');
     trigger.type = 'button';

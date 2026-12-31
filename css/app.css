@@ -306,7 +306,7 @@ body {
     padding: max(8px, env(safe-area-inset-top, 0px)) max(10px, env(safe-area-inset-right, 0px)) calc(max(12px, env(safe-area-inset-bottom, 0px)) + 12px) max(10px, env(safe-area-inset-left, 0px));
   }
   .app-header {
-    padding: 6px 2px 10px 2px;
+    padding: 4px 2px 6px 2px;
   }
   .brand-name {
     font-size: 0.875rem;
@@ -324,12 +324,12 @@ body {
     padding: 6px 9px;
   }
   .tabs-nav {
-    padding: 4px;
-    margin-bottom: 10px;
+    padding: 3px;
+    margin-bottom: 6px;
   }
   .tab-btn {
-    padding: 8px 6px;
-    min-height: 38px;
+    padding: 6px;
+    min-height: 36px;
     font-size: 0.875rem;
     gap: 6px;
   }
@@ -907,17 +907,18 @@ body {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  margin-bottom: 10px;
+  gap: 4px;
+  margin-bottom: 6px;
 }
 
 .price-list-chip {
   display: inline-flex;
   align-items: center;
+  flex-shrink: 0;
   background: var(--bg-surface);
   border: 1px solid var(--card-border);
   border-radius: var(--radius-pill);
-  min-height: 36px;
+  min-height: 32px;
   overflow: hidden;
   transition: border-color 0.2s ease, background-color 0.2s ease;
 }
@@ -934,10 +935,11 @@ body {
   font-family: inherit;
   font-size: 0.75rem;
   font-weight: 600;
-  padding: 6px 12px;
-  min-height: 36px;
+  padding: 4px 10px;
+  min-height: 32px;
   cursor: pointer;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .price-list-chip.active .price-list-btn {
@@ -952,13 +954,15 @@ body {
   font-family: inherit;
   font-size: 0.875rem;
   font-weight: 700;
-  padding: 6px 9px;
-  min-width: 30px;
-  min-height: 36px;
+  padding: 4px 8px;
+  min-width: 32px;
+  min-height: 32px;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .price-list-del:hover {
@@ -970,15 +974,17 @@ body {
   border: 1px dashed var(--card-border);
   color: var(--accent-light);
   border-radius: var(--radius-pill);
-  min-width: 36px;
-  min-height: 36px;
-  padding: 6px 10px;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 4px 10px;
   font-size: 0.875rem;
   font-weight: 700;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  white-space: nowrap;
+  flex-shrink: 0;
   transition: border-color 0.2s ease, background-color 0.2s ease;
 }
 
@@ -993,8 +999,8 @@ body {
   flex-wrap: wrap;
   justify-content: flex-start;
   align-items: center;
-  gap: 6px;
-  margin-bottom: 10px;
+  gap: 4px;
+  margin-bottom: 6px;
 }
 
 .price-tool-btn {
@@ -1002,14 +1008,16 @@ body {
   border: 1px solid var(--card-border);
   color: var(--text-secondary);
   border-radius: var(--radius-pill);
-  padding: 6px 12px;
-  min-height: 36px;
-  font-size: 0.75rem;
+  padding: 4px 8px;
+  min-height: 32px;
+  font-size: 0.6875rem;
   font-weight: 600;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
+  white-space: nowrap;
+  flex-shrink: 0;
   transition: all 0.2s ease;
 }
 
@@ -1170,57 +1178,69 @@ body {
 
 /* Price Comparison - Mobile Optimized & Compact */
 #panelPrice .product-card {
-  padding: 10px 12px;
-  margin-bottom: 8px;
+  padding: 8px 10px;
+  margin-bottom: 6px;
   border-radius: var(--radius-md);
 }
 
 #panelPrice .card-top {
-  margin-bottom: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 5px;
+  flex-wrap: nowrap;
 }
 
 #panelPrice .item-name-input {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 68px;
   font-size: 0.875rem;
   font-weight: 600;
   padding: 2px 0;
 }
 
 #panelPrice .delete-card-btn {
-  width: 36px;
-  height: 36px;
+  width: 32px;
+  height: 32px;
   font-size: 0.875rem;
 }
 
 #panelPrice .input-grid {
   grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
-  gap: 8px;
-  margin-bottom: 6px;
+  gap: 6px;
+  margin-bottom: 5px;
   align-items: end;
 }
 
 #panelPrice .input-cell label {
-  font-size: 0.6875rem;
+  font-size: 0.625rem;
   font-weight: 700;
-  margin-bottom: 3px;
+  margin-bottom: 2px;
   letter-spacing: 0.04em;
 }
 
 #panelPrice .app-input {
-  min-height: 2.375rem;
+  min-height: 2.125rem;
   height: auto;
-  padding: 6px 10px;
+  padding: 4px 8px;
   font-size: 0.875rem;
   font-weight: 600;
 }
 
+#panelPrice .input-with-addon.has-addon .app-input {
+  padding-right: 1.75rem;
+}
+
 #panelPrice .select-unit,
 .select-unit {
-  min-height: 2.375rem;
+  min-height: 2.125rem;
   height: auto;
-  padding: 0 8px;
+  padding: 4px 8px;
   font-size: 0.875rem;
   font-weight: 600;
-  line-height: 2.25rem;
+  line-height: 2rem;
   width: 4.5rem;
   flex-shrink: 0;
   box-sizing: border-box;
@@ -1229,36 +1249,62 @@ body {
 }
 
 #panelPrice .input-addon {
-  right: 10px;
+  right: 8px;
   font-size: 0.6875rem;
   font-weight: 700;
 }
 
+#panelPrice .qty-presets {
+  gap: 4px;
+  margin-bottom: 5px;
+  flex-wrap: nowrap;
+}
+
+#panelPrice .qty-preset-btn {
+  min-height: 32px;
+  padding: 4px 8px;
+  flex: 1 1 0;
+  min-width: 32px;
+}
+
 #panelPrice .options-strip {
   gap: 6px;
-  margin-bottom: 6px;
+  margin-bottom: 0;
 }
 
 #panelPrice .pill-toggle {
-  padding: 6px 12px;
+  padding: 4px 10px;
   font-size: 0.6875rem;
-  min-height: 36px;
+  min-height: 32px;
 }
 
 #panelPrice .sub-panel {
   padding: 8px 10px;
-  margin-bottom: 6px;
+  margin-top: 5px;
+  margin-bottom: 0;
 }
 
 #panelPrice .card-result-row {
-  padding-top: 6px;
-  margin-top: 6px;
+  padding-top: 0;
+  margin-top: 0;
+  border-top: none;
+  flex-shrink: 0;
+  gap: 6px;
 }
 
 #panelPrice .price-num {
-  font-size: 1.5rem;
+  font-size: 1.0625rem;
   font-weight: 800;
+  line-height: 1.1;
+  white-space: nowrap;
   color: var(--accent-light);
+}
+
+#panelPrice .badge-container {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.1;
 }
 
 #panelPrice .price-unit-tag {
@@ -1496,6 +1542,13 @@ body {
   margin-bottom: 10px;
 }
 
+.pct-presets-strip {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 5px;
+  margin-bottom: 10px;
+}
+
 .pct-chip-btn {
   background: var(--bg-surface);
   border: 1px solid var(--card-border);
@@ -1508,6 +1561,26 @@ body {
   font-weight: 600;
   cursor: pointer;
   transition: all 0.15s ease;
+}
+
+.pct-presets-strip .pct-chip-btn {
+  min-width: 0;
+  width: 100%;
+  padding: 6px 2px;
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+}
+
+@media (max-width: 360px) {
+  .pct-presets-strip {
+    gap: 3px;
+  }
+  .pct-presets-strip .pct-chip-btn {
+    font-size: 0.6875rem;
+  }
 }
 
 .pct-chip-btn:hover {
@@ -1588,6 +1661,12 @@ body {
 }
 
 @container (max-width: 360px) {
+  .pct-presets-strip {
+    gap: 3px;
+  }
+  .pct-presets-strip .pct-chip-btn {
+    font-size: 0.6875rem;
+  }
   .pct-inputs-grid {
     grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     gap: 5px;
@@ -1936,7 +2015,9 @@ body {
   position: fixed;
   bottom: max(20px, calc(env(safe-area-inset-bottom, 0px) + 12px));
   left: 50%;
-  transform: translateX(-50%) translateY(100px);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateX(-50%) translateY(calc(100% + 64px));
   background: #1e293b;
   color: #fff;
   border: 1px solid #334155;
@@ -1946,7 +2027,7 @@ body {
   font-weight: 600;
   box-shadow: var(--shadow-lg);
   z-index: 1000;
-  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease, visibility 0s linear 0.2s;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -1955,7 +2036,10 @@ body {
 }
 
 .toast-msg.show {
+  opacity: 1;
+  visibility: visible;
   transform: translateX(-50%) translateY(0);
+  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease, visibility 0s linear 0s;
   pointer-events: auto;
 }
 

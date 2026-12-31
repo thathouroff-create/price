@@ -748,7 +748,7 @@
     card.className = 'bento-card product-card';
     card.dataset.id = String(p.id);
 
-    // Card Top: Name & Delete
+    // Card Top: Name, Result & Delete
     var topRow = document.createElement('div');
     topRow.className = 'card-top';
 
@@ -760,6 +760,31 @@
     nameInput.placeholder = 'Товар ' + (idx + 1);
     nameInput.setAttribute('aria-label', 'Название товара ' + (idx + 1));
     topRow.appendChild(nameInput);
+
+    // Card Result Row (inline in card-top)
+    var resRow = document.createElement('div');
+    resRow.className = 'card-result-row';
+
+    var priceDisplay = document.createElement('div');
+    priceDisplay.className = 'price-main-display';
+
+    var priceNum = document.createElement('span');
+    priceNum.className = 'price-num';
+    priceNum.textContent = '—';
+    priceDisplay.appendChild(priceNum);
+
+    var unitTag = document.createElement('span');
+    unitTag.className = 'price-unit-tag';
+    unitTag.textContent = '';
+    priceDisplay.appendChild(unitTag);
+
+    resRow.appendChild(priceDisplay);
+
+    var badgeContainer = document.createElement('div');
+    badgeContainer.className = 'badge-container';
+    resRow.appendChild(badgeContainer);
+
+    topRow.appendChild(resRow);
 
     if (totalCount > 2) {
       var delBtn = document.createElement('button');
@@ -952,31 +977,6 @@
 
     card.appendChild(promoPanel);
     togglePromoInput(card, p.promoType);
-
-    // Card Result Row
-    var resRow = document.createElement('div');
-    resRow.className = 'card-result-row';
-
-    var priceDisplay = document.createElement('div');
-    priceDisplay.className = 'price-main-display';
-
-    var priceNum = document.createElement('span');
-    priceNum.className = 'price-num';
-    priceNum.textContent = '—';
-    priceDisplay.appendChild(priceNum);
-
-    var unitTag = document.createElement('span');
-    unitTag.className = 'price-unit-tag';
-    unitTag.textContent = '';
-    priceDisplay.appendChild(unitTag);
-
-    resRow.appendChild(priceDisplay);
-
-    var badgeContainer = document.createElement('div');
-    badgeContainer.className = 'badge-container';
-    resRow.appendChild(badgeContainer);
-
-    card.appendChild(resRow);
 
     return card;
   }

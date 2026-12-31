@@ -114,18 +114,37 @@
         }
 
         /* ==================================================================
-         * 0. Initial Render AC-2 Check (before any clicks/toggles)
+         * 0. Initial Render AC-2 & v2.6.1 AC-3 Check (before any clicks/toggles)
          * ================================================================== */
+        var appContEl = document.querySelector('.app-container');
+        var prevContWidth = appContEl ? appContEl.style.width : '';
+        if (appContEl) appContEl.style.width = '375px';
+
         var initialCards = document.querySelectorAll('#productsListContainer .product-card');
         assert('Initial render creates at least 2 product cards', initialCards.length >= 2);
         Array.prototype.forEach.call(initialCards, function(card, idx) {
           var promoSel = card.querySelector('.select-promo');
           var promoVal = card.querySelector('.input-promo-val');
           var promoLabel = card.querySelector('.label-promo-val');
+          var resRow = card.querySelector('.card-result-row');
           assertEq('AC-2 Card ' + idx + ' initial promoType is none', promoSel ? promoSel.value : '', 'none');
           assert('AC-2 Card ' + idx + ' .input-promo-val has is-hidden on initial render', promoVal && promoVal.classList.contains('is-hidden'));
           assertEq('AC-2 Card ' + idx + ' .label-promo-val textContent is empty on initial render', promoLabel ? promoLabel.textContent : null, '');
+          assert('v2.6.1 AC-3 Card ' + idx + ' .card-result-row is inside .card-top',
+            !!resRow && !!resRow.parentElement && resRow.parentElement.classList.contains('card-top'));
         });
+        if (initialCards.length >= 2) {
+          var secondBottom = initialCards[1].getBoundingClientRect().bottom;
+          assert('v2.6.1 AC-3 2nd product card bottom <= 640px at 375px width (' + Math.round(secondBottom) + 'px)',
+            secondBottom <= 640, Math.round(secondBottom) + 'px');
+        }
+        var priceToolbarEl = document.querySelector('#panelPrice .price-toolbar');
+        if (priceToolbarEl) {
+          assert('v2.6.1 AC-3 .price-toolbar has no horizontal clipping at 375px (scrollWidth=' + priceToolbarEl.scrollWidth + ' <= clientWidth=' + priceToolbarEl.clientWidth + ')',
+            priceToolbarEl.scrollWidth <= priceToolbarEl.clientWidth + 1,
+            'scrollWidth=' + priceToolbarEl.scrollWidth + ', clientWidth=' + priceToolbarEl.clientWidth);
+        }
+        if (appContEl) appContEl.style.width = prevContWidth;
 
         /* ==================================================================
          * A. Switch to Percent Tab & Verify Combobox (AC-1)

@@ -5,7 +5,7 @@
 **Умный калькулятор выгодных цен и универсальный калькулятор процентов**  
 *Быстрое, строго безопасное и полностью автономное PWA без единой внешней зависимости.*
 
-[![Version](https://img.shields.io/badge/Version-v2.6.0-0ea5e9?style=flat-square)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-v2.6.1-0ea5e9?style=flat-square)](CHANGELOG.md)
 [![PWA Ready](https://img.shields.io/badge/PWA-Installable-2563eb?style=flat-square&logo=pwa&logoColor=white)](https://thathouroff-create.github.io/price/)
 [![Security](https://img.shields.io/badge/SAST-0%20Findings-15803d?style=flat-square)](#безопасность-и-приватность)
 [![Layout](https://img.shields.io/badge/Layout-Pixel--Perfect%20(320px%2B)-22c55e?style=flat-square)](#дизайн-и-доступность)
@@ -13,7 +13,7 @@
 [![Offline](https://img.shields.io/badge/Offline-100%25-6366f1?style=flat-square)](#безопасность-и-приватность)
 [![License](https://img.shields.io/badge/License-MIT-64748b?style=flat-square)](LICENSE)
 
-[**Открыть приложение →**](https://thathouroff-create.github.io/price/) · [Что нового в v2.6.0](#что-нового-в-v260) · [Возможности](#возможности) · [Установка](#установка-на-телефон-и-пк) · [Тесты](#тестирование-и-контроль-качества) · [Roadmap](ROADMAP.md)
+[**Открыть приложение →**](https://thathouroff-create.github.io/price/) · [Что нового в v2.6.1](#что-нового-в-v261) · [Возможности](#возможности) · [Установка](#установка-на-телефон-и-пк) · [Тесты](#тестирование-и-контроль-качества) · [Roadmap](ROADMAP.md)
 
 </div>
 
@@ -28,12 +28,14 @@
 
 ---
 
-## Что нового в v2.6.0
+## Что нового в v2.6.1
+
+- **Компактная мобильная эргономика (v2.6.1):** 6 чипов пресетов процентов (`5%..50%`) в 1 строку на всех экранах от `320px`, полностью скрытый `#globalToast` без полосы над навигацией Android, и компактный режим карточек цен (результат встроен в `.card-top`), чтобы 2 товара помещались на экран `375×812` без прокрутки.
 
 - **Мультисписки и масштаб 100 г/мл:** панель `#priceListsBar` (до 5 корзин сравнения), переключатель `#priceScaleBtn` (`За 1 кг / За 100 г` и `За 1 л / За 100 мл`), расширенный расчёт целевой экономии против 2-го места и шаринг сравнения по компактной ссылке `#price?d=...` (`#priceShareLinkBtn`).
 - **Вклад Pro с пополнением и графиком:** точное помесячное моделирование (`CalcCore.calcDepositSchedule`), банковская ежегодная капитализация, ежемесячное пополнение (`#pctMonthlyAddInput`), сворачиваемый график по месяцам `#pctDepositSchedule` и кнопка цепочки `#pctUseResultBtn` (`↪ В поле 1`).
 - **Умный ввод и выражения (`CalcCore.evalSimpleExpr`):** безопасный парсер арифметических выражений (`+`, `-`, `*`, `/`, `×`, `÷`, `−` без `eval`) и поддержка вводных знаков `+`, `,5`/`.5`, `₽`/`%`.
-- **Размер шрифта, WCAG AA и PWA-живучесть:** кнопка `#fontScaleBtn` (`А` / `А+` / `А−`) в шапке с анти-FOUC, неблокирующий баннер обновления `#swUpdateBanner`, единый CTA установки, `sw.js` (`price-v2.6.0`, `updateViaCache: 'none'`), оптимизированные иконки (`apple-touch-icon-180.png`, `icon-maskable-512.png` ~13 КБ) и `<meta name="referrer" content="no-referrer">`.
+- **Размер шрифта, WCAG AA и PWA-живучесть:** кнопка `#fontScaleBtn` (`А` / `А+` / `А−`) в шапке с анти-FOUC, неблокирующий баннер обновления `#swUpdateBanner`, единый CTA установки, `sw.js` (`price-v2.6.1`, `updateViaCache: 'none'`), оптимизированные иконки (`apple-touch-icon-180.png`, `icon-maskable-512.png` ~13 КБ) и `<meta name="referrer" content="no-referrer">`.
 
 Полный список изменений — в [CHANGELOG.md](CHANGELOG.md).
 
@@ -104,7 +106,7 @@ flowchart LR
     APP --> ST["js/storage.js\n(валидация price.v2.*)"]
     UP --> CORE
     UQ --> CORE
-    SW["sw.js\n(price-v2.6.0, App Shell)"] -. кэш .- HTML
+    SW["sw.js\n(price-v2.6.1, App Shell)"] -. кэш .- HTML
 ```
 
 - **Нулевые внешние зависимости:** нет CDN, шрифтов, библиотек или аналитики — только локальный Vanilla JS, CSS и SVG/PNG-иконки.
@@ -189,8 +191,8 @@ price/
 ├── .nojekyll                   # Отключение Jekyll на GitHub Pages
 ├── index.html                  # Разметка приложения и строгий CSP
 ├── manifest.json               # PWA-манифест (id, scope, icons, shortcuts)
-├── sw.js                       # Service Worker (price-v2.6.0)
-├── VERSION                     # Текущая версия (2.6.0)
+├── sw.js                       # Service Worker (price-v2.6.1)
+├── VERSION                     # Текущая версия (2.6.1)
 ├── CHANGELOG.md                # Подробная история изменений
 ├── ROADMAP.md                  # Статус релизов и план развития
 ├── LICENSE                     # Лицензия MIT

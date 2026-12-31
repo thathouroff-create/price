@@ -3,6 +3,13 @@
 Все заметные изменения проекта документируются в этом файле.
 Формат соответствует [Keep a Changelog](https://keepachangelog.com/ru/1.0.0/).
 
+## [2.5.1] — 2026-12-30
+
+### 🐛 Исправления (Fixed)
+- **Исправление критической регрессии обновления PWA для пользователей с кэшем Service Worker `v2.4.0`:** удалён `defer` у скриптов перед `</body>` в `index.html` (восстанавливает штатный порядок `readyState === 'loading'` и корректную регистрацию/обновление SW на первой перезагрузке без сброса кэша).
+- **Защита инициализации в `js/app.js`:** блоки `applyTheme`/`setupThemeToggle`, `setupTabs`/`setupSwipe`/`setupInstallPrompt`, `UiPrice.init`, `UiPercent.init` и `handleHashNavigation` обёрнуты в `try/catch`, что гарантирует вызов `setupServiceWorker()` даже при сбое подмодуля.
+- **Фикс начального скрытия `.input-promo-val`:** в `js/ui-price.js` вызов `card.appendChild(promoPanel)` перенесён до `togglePromoInput(card, p.promoType)`, чтобы поле значения промо корректно скрывалось классом `.is-hidden` при `promoType === 'none'` с первого рендера.
+
 ## [2.5.0] — 2026-12-30
 
 ### ✨ Новые возможности (Added)

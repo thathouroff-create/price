@@ -1,5 +1,5 @@
 /**
- * Master Application Coordinator (Calc+ v2.5.0)
+ * Master Application Coordinator (Calc+ v2.5.1)
  * Tab navigation, strict swipe gestures, keyboard accessibility, theme management,
  * debounced storage persistence + pagehide flush, cross-tab sync, unified haptics,
  * PWA install prompt, and Service Worker lifecycle.
@@ -35,41 +35,70 @@
     initialized = true;
 
     // 1. Load State
-    if (window.StorageManager) {
-      state = window.StorageManager.loadState();
-    } else {
+    try {
+      if (window.StorageManager) {
+        state = window.StorageManager.loadState();
+      } else {
+        state = { tab: 'price', theme: 'dark', priceTargetQty: '', products: [], percent: {} };
+      }
+    } catch (err) {
+      console.error('[App]', err);
       state = { tab: 'price', theme: 'dark', priceTargetQty: '', products: [], percent: {} };
     }
 
     // 2. Setup Theme
-    applyTheme(state.theme);
-    setupThemeToggle();
+    try {
+      applyTheme(state.theme);
+      setupThemeToggle();
+    } catch (err) {
+      console.error('[App]', err);
+    }
 
     // 3. Initialize Tabs, Touch Swipe & Install Prompt
-    setupTabs();
-    setupSwipe();
-    setupInstallPrompt();
+    try {
+      setupTabs();
+      setupSwipe();
+      setupInstallPrompt();
+    } catch (err) {
+      console.error('[App]', err);
+    }
 
     // 4. Initialize Sub-modules
     var pricePanel = document.getElementById('panelPrice');
     var percentPanel = document.getElementById('panelPercent');
 
     if (window.UiPrice && pricePanel) {
-      window.UiPrice.init(pricePanel, state, scheduleSave);
+      try {
+        window.UiPrice.init(pricePanel, state, scheduleSave);
+      } catch (err) {
+        console.error('[App]', err);
+      }
     }
     if (window.UiPercent && percentPanel) {
-      window.UiPercent.init(percentPanel, state, scheduleSave);
+      try {
+        window.UiPercent.init(percentPanel, state, scheduleSave);
+      } catch (err) {
+        console.error('[App]', err);
+      }
     }
 
     // 5. Handle URL Hash & Cross-Tab/Lifecycle Events
-    handleHashNavigation();
+    try {
+      handleHashNavigation();
+    } catch (err) {
+      console.error('[App]', err);
+    }
     window.addEventListener('hashchange', handleHashNavigation);
     window.addEventListener('pagehide', saveNow);
     window.addEventListener('storage', handleStorageSync);
     document.addEventListener('visibilitychange', handleVisibilityChange);
 
     // 6. Register Service Worker
-    setupServiceWorker();
+    try {
+      setupServiceWorker();
+    } catch (err) {
+      console.error('[App]', err);
+    }
   }
 
   function scheduleSave() {

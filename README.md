@@ -5,7 +5,7 @@
 **Умный калькулятор выгодных цен и универсальный калькулятор процентов**  
 *Быстрое, строго безопасное и полностью автономное PWA без единой внешней зависимости.*
 
-[![Version](https://img.shields.io/badge/Version-v2.5.0-0ea5e9?style=flat-square)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-v2.5.1-0ea5e9?style=flat-square)](CHANGELOG.md)
 [![PWA Ready](https://img.shields.io/badge/PWA-Installable-2563eb?style=flat-square&logo=pwa&logoColor=white)](https://thathouroff-create.github.io/price/)
 [![Security](https://img.shields.io/badge/SAST-0%20Findings-15803d?style=flat-square)](#безопасность-и-приватность)
 [![Layout](https://img.shields.io/badge/Layout-Pixel--Perfect%20(320px%2B)-22c55e?style=flat-square)](#дизайн-и-доступность)
@@ -13,7 +13,7 @@
 [![Offline](https://img.shields.io/badge/Offline-100%25-6366f1?style=flat-square)](#безопасность-и-приватность)
 [![License](https://img.shields.io/badge/License-MIT-64748b?style=flat-square)](LICENSE)
 
-[**Открыть приложение →**](https://thathouroff-create.github.io/price/) · [Что нового в v2.5.0](#что-нового-в-v250) · [Возможности](#возможности) · [Установка](#установка-на-телефон-и-пк) · [Тесты](#тестирование-и-контроль-качества) · [Roadmap](ROADMAP.md)
+[**Открыть приложение →**](https://thathouroff-create.github.io/price/) · [Что нового в v2.5.1](#что-нового-в-v251) · [Возможности](#возможности) · [Установка](#установка-на-телефон-и-пк) · [Тесты](#тестирование-и-контроль-качества) · [Roadmap](ROADMAP.md)
 
 </div>
 
@@ -28,14 +28,15 @@
 
 ---
 
-## Что нового в v2.5.0
+## Что нового в v2.5.1
 
+- **Hotfix обновления PWA (v2.5.1):** восстановлена обычная последовательная загрузка скриптов в конце `<body>` для бесшовного обновления с кэша Service Worker `v2.4.0` на первой перезагрузке, добавлена изоляция инициализации `try/catch` в `js/app.js` с гарантированным запуском `setupServiceWorker()`, а также исправлено начальное скрытие `.input-promo-val` при `promoType === 'none'`.
 - **Компактный ARIA Combobox операций (`#pctOpDropdown`):** сгруппированный выпадающий список с блоком **«Недавние»** (до 3 операций), мини-формулами и полной клавиатурной навигацией вместо громоздкого нативного селекта.
 - **НДС `22% / 20% / 10% / 7% / 5%`:** выбор ставки прямо под полем расчёта (в интерфейсе по умолчанию `22%`).
 - **Вклад Pro (операция 11):** режимы **«Ежемес.»**, **«Ежегод.»** и **«Простые»**, строгий целочисленный срок в месяцах и отображение **эффективной годовой ставки**.
 - **Умное сравнение цен:** сортировка карточек («Выгоднее сверху»), расчёт стоимости и экономии на **целевой объём** (`Сколько купить`), быстрые пресеты веса/объёма, предупреждения о некорректных промо-условиях и кнопка **«Поделиться»** (Web Share API + буфер обмена).
 - **Быстрые проценты и знак `±`:** чипы `5%..50%`, переключение знака для удобного ввода отрицательных чисел на iOS, кнопка **«Поделиться»** расчётом.
-- **Анти-FOUC, масштаб и SW:** синхронная инициализация темы `js/theme-init.js` до первого рендера, `rem`-типографика с `--font-scale` (`0.85x–1.35x`), растровая иконка `icons/icon-maskable-512.png`, атомарный App Shell Cache-First (`price-v2.5.0`), debounced сохранение состояния + `pagehide` flush и кросс-вкладочная синхронизация.
+- **Анти-FOUC, масштаб и SW:** синхронная инициализация темы `js/theme-init.js` до первого рендера, `rem`-типографика с `--font-scale` (`0.85x–1.35x`), растровая иконка `icons/icon-maskable-512.png`, атомарный App Shell Cache-First (`price-v2.5.1`), debounced сохранение состояния + `pagehide` flush и кросс-вкладочная синхронизация.
 - **Автопроверка в CI:** `node --check` и запуск тестов перед публикацией в `gh-pages`, pinned SHA экшенов в `.github/workflows/deploy.yml`.
 
 Полный список изменений — в [CHANGELOG.md](CHANGELOG.md).
@@ -105,7 +106,7 @@ flowchart LR
     APP --> ST["js/storage.js\n(валидация price.v2.*)"]
     UP --> CORE["js/calc-core.js\n(чистая математика, 0 DOM)"]
     UQ --> CORE
-    SW["sw.js\n(price-v2.5.0, App Shell)"] -. кэш .- HTML
+    SW["sw.js\n(price-v2.5.1, App Shell)"] -. кэш .- HTML
 ```
 
 - **Нулевые внешние зависимости:** нет CDN, шрифтов, библиотек или аналитики — только локальный Vanilla JS, CSS и SVG/PNG-иконки.
@@ -186,8 +187,8 @@ price/
 ├── .nojekyll                   # Отключение Jekyll на GitHub Pages
 ├── index.html                  # Разметка приложения и строгий CSP
 ├── manifest.json               # PWA-манифест (id, scope, icons, shortcuts)
-├── sw.js                       # Service Worker (price-v2.5.0)
-├── VERSION                     # Текущая версия (2.5.0)
+├── sw.js                       # Service Worker (price-v2.5.1)
+├── VERSION                     # Текущая версия (2.5.1)
 ├── CHANGELOG.md                # Подробная история изменений
 ├── ROADMAP.md                  # Статус релизов и план развития
 ├── LICENSE                     # Лицензия MIT

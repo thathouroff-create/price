@@ -104,6 +104,20 @@
         }
 
         /* ==================================================================
+         * 0. Initial Render AC-2 Check (before any clicks/toggles)
+         * ================================================================== */
+        var initialCards = document.querySelectorAll('#productsListContainer .product-card');
+        assert('Initial render creates at least 2 product cards', initialCards.length >= 2);
+        Array.prototype.forEach.call(initialCards, function(card, idx) {
+          var promoSel = card.querySelector('.select-promo');
+          var promoVal = card.querySelector('.input-promo-val');
+          var promoLabel = card.querySelector('.label-promo-val');
+          assertEq('AC-2 Card ' + idx + ' initial promoType is none', promoSel ? promoSel.value : '', 'none');
+          assert('AC-2 Card ' + idx + ' .input-promo-val has is-hidden on initial render', promoVal && promoVal.classList.contains('is-hidden'));
+          assertEq('AC-2 Card ' + idx + ' .label-promo-val textContent is empty on initial render', promoLabel ? promoLabel.textContent : null, '');
+        });
+
+        /* ==================================================================
          * A. Switch to Percent Tab & Verify Combobox (AC-1)
          * ================================================================== */
         var tabPercent = document.getElementById('tabPercent');

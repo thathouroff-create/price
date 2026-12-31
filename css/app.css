@@ -2027,7 +2027,7 @@ body {
   font-weight: 600;
   box-shadow: var(--shadow-lg);
   z-index: 1000;
-  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease, visibility 0.2s ease;
+  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease, visibility 0s linear 0.2s;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -2039,6 +2039,7 @@ body {
   opacity: 1;
   visibility: visible;
   transform: translateX(-50%) translateY(0);
+  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease, visibility 0s linear 0s;
   pointer-events: auto;
 }
 

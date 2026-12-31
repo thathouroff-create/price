@@ -175,30 +175,35 @@
         assert('AC-1 ' + w + ': all preset chips height >= 32px', minH32);
       });
 
-      /* 7. v2.6.1 AC-2: Hidden #globalToast is opacity:0 & visibility:hidden; .show transitions to visible */
+      /* 7. v2.6.1 AC-2: Hidden #globalToast is opacity:0 & visibility:hidden; .show becomes visible deterministically */
       var toastEl = document.getElementById('globalToast');
       assert('globalToast exists', !!toastEl);
       var hiddenToastStyle = window.getComputedStyle(toastEl);
       assert('AC-2 hidden .toast-msg has opacity === "0"', hiddenToastStyle.opacity === '0', hiddenToastStyle.opacity);
       assert('AC-2 hidden .toast-msg has visibility === "hidden"', hiddenToastStyle.visibility === 'hidden', hiddenToastStyle.visibility);
+
       toastEl.classList.add('show');
+      var immediateShownStyle = window.getComputedStyle(toastEl);
+      assert('AC-2 .toast-msg.show has immediate visibility === "visible"', immediateShownStyle.visibility === 'visible', immediateShownStyle.visibility);
 
-      setTimeout(function() {
-        var shownToastStyle = window.getComputedStyle(toastEl);
-        assert('AC-2 .toast-msg.show has opacity === "1"', shownToastStyle.opacity === '1', shownToastStyle.opacity);
-        assert('AC-2 .toast-msg.show has visibility === "visible"', shownToastStyle.visibility === 'visible', shownToastStyle.visibility);
-        toastEl.classList.remove('show');
+      toastEl.style.transition = 'none';
+      void toastEl.offsetHeight;
+      var shownToastStyle = window.getComputedStyle(toastEl);
+      assert('AC-2 .toast-msg.show has opacity === "1"', shownToastStyle.opacity === '1', shownToastStyle.opacity);
+      assert('AC-2 .toast-msg.show has visibility === "visible"', shownToastStyle.visibility === 'visible', shownToastStyle.visibility);
 
-        /* Print results */
-        var outPre = document.createElement('pre');
-        outPre.id = 'result';
-        var summary = 'TOTAL=' + (passed + failed) + ' PASS=' + passed + ' FAIL=' + failed;
-        if (failLog.length > 0) {
-          summary += '\n' + failLog.join('\n');
-        }
-        outPre.textContent = summary;
-        document.body.appendChild(outPre);
-      }, 260);
+      toastEl.classList.remove('show');
+      toastEl.style.transition = '';
+
+      /* Print results synchronously */
+      var outPre = document.createElement('pre');
+      outPre.id = 'result';
+      var summary = 'TOTAL=' + (passed + failed) + ' PASS=' + passed + ' FAIL=' + failed;
+      if (failLog.length > 0) {
+        summary += '\n' + failLog.join('\n');
+      }
+      outPre.textContent = summary;
+      document.body.appendChild(outPre);
     })();
   </script>
 </body>

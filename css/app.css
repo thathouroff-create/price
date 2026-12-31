@@ -38,6 +38,7 @@
   --green-border: rgba(34, 197, 94, 0.4);
 
   --red: #ef4444;
+  --red-hover: #dc2626;
   --red-light: #f87171;
   --red-glow: rgba(239, 68, 68, 0.16);
 
@@ -71,15 +72,16 @@
   --btn-primary-bg: #1d4ed8;
 
   --green: #16a34a;
-  --green-light: #15803d;
+  --green-light: #166534;
   --green-glow: rgba(22, 163, 74, 0.12);
   --green-border: rgba(22, 163, 74, 0.3);
 
   --red: #b91c1c;
+  --red-hover: #b91c1c;
   --red-light: #b91c1c;
   --red-glow: rgba(185, 28, 28, 0.12);
 
-  --amber: #b45309;
+  --amber: #92400e;
   --amber-glow: rgba(180, 83, 9, 0.12);
 
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.08);
@@ -104,9 +106,22 @@
   --text-muted: #8b9bb4;
 
   --accent: #6366f1;
-  --accent-light: #818cf8;
+  --accent-light: #a5b4fc;
   --accent-glow: rgba(99, 102, 241, 0.22);
   --btn-primary-bg: #4338ca;
+}
+
+/* User Font Scale Presets */
+[data-font-scale="sm"] {
+  --font-scale: 0.9;
+}
+
+[data-font-scale="md"] {
+  --font-scale: 1;
+}
+
+[data-font-scale="lg"] {
+  --font-scale: 1.15;
 }
 
 /* Utilities & Keyframes */
@@ -235,7 +250,7 @@ body {
   flex-shrink: 0;
 }
 
-.theme-btn, .icon-btn {
+.theme-btn {
   background: var(--bg-surface-elevated);
   border: 1px solid var(--card-border);
   color: var(--text-secondary);
@@ -254,10 +269,16 @@ body {
   text-decoration: none;
 }
 
-.theme-btn:hover, .icon-btn:hover {
+.theme-btn:hover {
   background: var(--card-hover);
   color: var(--text-primary);
   border-color: var(--accent);
+}
+
+.font-scale-btn {
+  min-width: 36px;
+  padding: 6px 9px;
+  font-weight: 700;
 }
 
 /* Nav Tabs */
@@ -294,10 +315,13 @@ body {
     width: 28px;
     height: 28px;
   }
-  .theme-btn, .icon-btn {
+  .theme-btn {
     padding: 6px 10px;
     min-height: 36px;
     font-size: 0.875rem;
+  }
+  .font-scale-btn {
+    padding: 6px 9px;
   }
   .tabs-nav {
     padding: 4px;
@@ -423,6 +447,53 @@ body {
 
 .tab-panel.active.slide-right {
   animation: slideFromLeft 0.14s cubic-bezier(0.1, 0.9, 0.2, 1) forwards;
+}
+
+/* SW Update Banner */
+.sw-update-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-md);
+  padding: 8px 12px;
+  margin-bottom: 10px;
+  animation: fadeIn 0.2s ease-out;
+}
+
+.sw-update-text {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  min-width: 0;
+  flex: 1;
+}
+
+.sw-update-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.sw-update-dismiss {
+  background: transparent;
+  border: 1px solid var(--card-border);
+  color: var(--text-secondary);
+  border-radius: var(--radius-pill);
+  padding: 6px 10px;
+  min-height: 36px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.sw-update-dismiss:hover {
+  color: var(--text-primary);
+  border-color: var(--accent);
 }
 
 /* PWA Install Banner */
@@ -557,12 +628,13 @@ body {
   background: transparent;
   border: none;
   border-bottom: 1px dashed transparent;
+  border-radius: 4px;
   color: var(--text-primary);
   font-size: 0.875rem;
   font-weight: 600;
   width: 75%;
   min-width: 0;
-  padding: 4px 0;
+  padding: 4px 2px;
   outline: none;
   transition: border-color 0.2s ease;
 }
@@ -594,7 +666,7 @@ body {
 }
 
 .delete-card-btn:hover {
-  background: var(--red);
+  background: var(--red-hover);
   color: #fff;
 }
 
@@ -640,13 +712,18 @@ body {
   font-size: 0.875rem;
   font-weight: 600;
   outline: none;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  transition: border-color 0.2s ease;
   min-height: 2.75rem;
 }
 
 .app-input:focus {
   border-color: var(--input-focus);
-  box-shadow: 0 0 0 3px var(--accent-glow);
+}
+
+.input-with-addon.has-addon .app-input,
+#panelPrice .input-with-addon.has-addon .app-input,
+.pct-inputs-grid .input-with-addon.has-addon .app-input {
+  padding-right: 1.9rem;
 }
 
 .input-addon {
@@ -825,13 +902,98 @@ body {
   margin-top: 2px;
 }
 
+/* Price Multi-List Bar */
+.price-lists-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.price-list-chip {
+  display: inline-flex;
+  align-items: center;
+  background: var(--bg-surface);
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-pill);
+  min-height: 36px;
+  overflow: hidden;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.price-list-chip.active {
+  background: var(--accent-glow);
+  border-color: var(--accent);
+}
+
+.price-list-btn {
+  background: transparent;
+  border: none;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 6px 12px;
+  min-height: 36px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.price-list-chip.active .price-list-btn {
+  color: var(--accent-light);
+}
+
+.price-list-del {
+  background: transparent;
+  border: none;
+  border-left: 1px solid var(--card-border);
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 700;
+  padding: 6px 9px;
+  min-width: 30px;
+  min-height: 36px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.price-list-del:hover {
+  color: var(--red-light);
+}
+
+.price-list-add {
+  background: var(--bg-surface);
+  border: 1px dashed var(--card-border);
+  color: var(--accent-light);
+  border-radius: var(--radius-pill);
+  min-width: 36px;
+  min-height: 36px;
+  padding: 6px 10px;
+  font-size: 0.875rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.price-list-add:hover {
+  border-color: var(--accent);
+  background: var(--bg-surface-elevated);
+}
+
 /* Price Toolbar & Target Savings */
 .price-toolbar {
   display: flex;
   flex-wrap: wrap;
-  justify-content: space-between;
+  justify-content: flex-start;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   margin-bottom: 10px;
 }
 
@@ -974,9 +1136,9 @@ body {
 .verdict-banner {
   background: linear-gradient(135deg, rgba(34, 197, 94, 0.12) 0%, rgba(34, 197, 94, 0.04) 100%);
   border: 1px solid var(--green-border);
-  border-radius: var(--radius-lg);
-  padding: 16px 18px;
-  margin-bottom: 20px;
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+  margin-bottom: 8px;
   display: none;
 }
 
@@ -994,7 +1156,7 @@ body {
   font-size: 0.875rem;
   font-weight: 700;
   color: var(--green-light);
-  margin-bottom: 4px;
+  margin-bottom: 2px;
 }
 
 .verdict-banner.warning .verdict-title {
@@ -1007,22 +1169,6 @@ body {
 }
 
 /* Price Comparison - Mobile Optimized & Compact */
-#panelPrice .verdict-banner {
-  padding: 10px 12px;
-  margin-bottom: 8px;
-  border-radius: var(--radius-md);
-}
-
-#panelPrice .verdict-title {
-  font-size: 0.875rem;
-  font-weight: 700;
-  margin-bottom: 2px;
-}
-
-#panelPrice .verdict-desc {
-  font-size: 0.6875rem;
-}
-
 #panelPrice .product-card {
   padding: 10px 12px;
   margin-bottom: 8px;
@@ -1152,6 +1298,10 @@ body {
   z-index: 20;
 }
 
+#pctValCard {
+  container-type: inline-size;
+}
+
 .pct-op-dropdown {
   position: relative;
   margin-top: 6px;
@@ -1221,7 +1371,7 @@ body {
   top: calc(100% + 6px);
   left: 0;
   right: 0;
-  max-height: 280px;
+  max-height: min(280px, 50dvh);
   overflow-y: auto;
   background: var(--bg-surface);
   border: 1px solid var(--accent);
@@ -1374,7 +1524,7 @@ body {
 
 .pct-inputs-grid {
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: flex-end;
   gap: 8px;
   margin-bottom: 10px;
@@ -1413,8 +1563,46 @@ body {
   display: block;
   white-space: normal;
   line-height: 1.15;
-  word-break: break-word;
+  word-break: normal;
+  overflow-wrap: break-word;
+  hyphens: auto;
   min-height: 14px;
+}
+
+@media (max-width: 380px) {
+  .pct-inputs-grid {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: 5px;
+  }
+  .pct-operator-chip {
+    white-space: normal;
+    max-width: 4.5em;
+    line-height: 1.1;
+    font-size: 0.625rem;
+    padding: 0 2px 10px 2px;
+  }
+  .pct-field-label {
+    font-size: 0.59375rem;
+    letter-spacing: 0;
+  }
+}
+
+@container (max-width: 360px) {
+  .pct-inputs-grid {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: 5px;
+  }
+  .pct-operator-chip {
+    white-space: normal;
+    max-width: 4.5em;
+    line-height: 1.1;
+    font-size: 0.625rem;
+    padding: 0 2px 10px 2px;
+  }
+  .pct-field-label {
+    font-size: 0.59375rem;
+    letter-spacing: 0;
+  }
 }
 
 .swap-btn {
@@ -1499,13 +1687,82 @@ body {
   margin-bottom: 4px;
   max-width: 100%;
   overflow-x: auto;
-  word-break: break-all;
+  overflow-wrap: break-word;
 }
 
 .step-explanation {
   font-size: 0.6875rem;
   color: var(--text-muted);
   line-height: 1.25;
+}
+
+/* Deposit Schedule Table (Op 11) */
+.deposit-schedule {
+  margin-top: 10px;
+  text-align: left;
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  overflow: hidden;
+}
+
+.deposit-schedule-summary {
+  padding: 8px 12px;
+  min-height: 36px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  cursor: pointer;
+  user-select: none;
+  background: var(--bg-surface-elevated);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.deposit-schedule-summary:hover {
+  color: var(--text-primary);
+}
+
+.deposit-schedule-wrap {
+  max-height: 220px;
+  overflow-x: auto;
+  overflow-y: auto;
+}
+
+.deposit-schedule-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.deposit-schedule-table th,
+.deposit-schedule-table td {
+  padding: 6px 8px;
+  text-align: right;
+  border-bottom: 1px solid var(--card-border);
+  white-space: nowrap;
+}
+
+.deposit-schedule-table th:first-child,
+.deposit-schedule-table td:first-child {
+  text-align: left;
+}
+
+.deposit-schedule-table th {
+  position: sticky;
+  top: 0;
+  background: var(--bg-surface-elevated);
+  color: var(--text-secondary);
+  font-weight: 700;
+  text-transform: uppercase;
+  font-size: 0.625rem;
+  letter-spacing: 0.03em;
+}
+
+.deposit-schedule-table td {
+  color: var(--text-primary);
 }
 
 .pct-result-actions {
@@ -1719,15 +1976,23 @@ button:focus-visible,
 summary:focus-visible,
 select:focus-visible,
 input:focus-visible,
+.app-input:focus-visible,
+.app-select:focus-visible,
+.item-name-input:focus-visible,
 .pct-op-trigger:focus-visible,
 .pct-op-option:focus-visible,
 .pct-chip-btn:focus-visible,
 .qty-preset-btn:focus-visible,
 .price-tool-btn:focus-visible,
 .pct-tool-btn:focus-visible,
+.price-list-btn:focus-visible,
+.price-list-del:focus-visible,
+.price-list-add:focus-visible,
+.sw-update-dismiss:focus-visible,
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+  box-shadow: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

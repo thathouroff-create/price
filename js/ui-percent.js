@@ -1,8 +1,9 @@
 /**
- * Percent Calculator UI Controller (Calc+ v2.5.0)
+ * Percent Calculator UI Controller (Calc+ v2.6.0)
  * Custom accessible ARIA combobox (#pctOpDropdown) synced with hidden #pctOpSelect,
- * VAT rate presets (22/20/10/7/5%), deposit compounding modes, percent presets,
- * sign toggle (±), Web Share API, targeted DOM updates, and calculation history.
+ * VAT rate presets (22/20/10/7/5%), deposit compounding modes + monthly replenishment + schedule,
+ * result-to-input1 chaining (#pctUseResultBtn), percent presets, sign toggle (±),
+ * Web Share API, targeted DOM updates, and calculation history.
  */
 (function(root) {
   'use strict';
@@ -77,6 +78,7 @@
     if (NDS_RATES.indexOf(p.ndsRate) === -1) p.ndsRate = 22;
     if (typeof p.months !== 'number' || !isFinite(p.months) || p.months < 1) p.months = 12;
     if (['monthly', 'yearly', 'simple'].indexOf(p.compMode) === -1) p.compMode = 'monthly';
+    if (typeof p.monthlyAdd !== 'string') p.monthlyAdd = '';
     if (!Array.isArray(p.recentOps)) p.recentOps = [];
   }
 
@@ -96,6 +98,8 @@
   };
 
   UiPercent.updateState = function(newState) {
+    clearTimeout(debounceTimer);
+    clearTimeout(historyTimer);
     stateRef = newState;
     ensurePercentDefaults();
     syncAllFromState();
@@ -106,6 +110,10 @@
   };
 
   function triggerHaptic(pattern) {
+    if (root.AppUtils && typeof root.AppUtils.triggerHaptic === 'function') {
+      root.AppUtils.triggerHaptic(pattern);
+      return;
+    }
     if (root.App && typeof root.App.triggerHaptic === 'function') {
       root.App.triggerHaptic(pattern);
       return;
@@ -113,6 +121,72 @@
     if (typeof navigator !== 'undefined' && navigator.vibrate) {
       try { navigator.vibrate(pattern); } catch (e) {}
     }
+  }
+
+  function showToast(msg) {
+    if (root.AppUtils && typeof root.AppUtils.showToast === 'function') {
+      root.AppUtils.showToast(msg);
+      return;
+    }
+    if (root.App && typeof root.App.showToast === 'function') {
+      root.App.showToast(msg);
+      return;
+    }
+    var toast = document.getElementById('globalToast');
+    if (!toast) return;
+    var toastText = toast.querySelector('.toast-text');
+    var actionEl = toast.querySelector('.toast-action-btn');
+    if (toastText) toastText.textContent = msg;
+    if (actionEl) actionEl.classList.add('is-hidden');
+    toast.classList.add('show');
+    clearTimeout(localToastTimer);
+    localToastTimer = setTimeout(function() {
+      toast.classList.remove('show');
+    }, 2500);
+  }
+
+  function copyTextWithFeedback(text, toastMsg) {
+    if (root.AppUtils && typeof root.AppUtils.copyText === 'function') {
+      root.AppUtils.copyText(text, toastMsg);
+      return;
+    }
+    if (typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function() {
+        showToast(toastMsg);
+      }).catch(function() {
+        fallbackCopy(text, toastMsg);
+      });
+    } else {
+      fallbackCopy(text, toastMsg);
+    }
+  }
+
+  function shareOrCopy(title, text, toastMsg) {
+    if (root.AppUtils && typeof root.AppUtils.shareOrCopy === 'function') {
+      root.AppUtils.shareOrCopy(title, text, toastMsg);
+      return;
+    }
+    if (typeof navigator !== 'undefined' && navigator.share) {
+      navigator.share({ title: title, text: text }).catch(function(err) {
+        if (err && err.name === 'AbortError') return;
+        copyTextWithFeedback(text, toastMsg);
+      });
+    } else {
+      copyTextWithFeedback(text, toastMsg);
+    }
+  }
+
+  function fallbackCopy(text, toastMsg) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.className = 'sr-copy-buffer';
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      document.execCommand('copy');
+      showToast(toastMsg);
+    } catch (e) {}
+    document.body.removeChild(ta);
   }
 
   function notifyChange() {
@@ -515,13 +589,16 @@
       lastResult = null;
       stateRef.percent.v1 = '';
       stateRef.percent.v2 = '';
+      stateRef.percent.monthlyAdd = '';
       var input1 = document.getElementById('pctInput1');
       var input2 = document.getElementById('pctInput2');
+      var addInput = document.getElementById('pctMonthlyAddInput');
       if (input1) {
         input1.value = '';
         input1.focus();
       }
       if (input2) input2.value = '';
+      if (addInput) addInput.value = '';
       hideResultCard();
       triggerHaptic(10);
       notifyChange();
@@ -587,17 +664,19 @@
 
     var wrap1 = document.createElement('div');
     wrap1.className = 'input-with-addon';
+    wrap1.id = 'pctIn1Wrapper';
 
     var in1 = document.createElement('input');
     in1.type = 'text';
     in1.inputMode = 'decimal';
     in1.className = 'app-input';
     in1.id = 'pctInput1';
+    in1.maxLength = 20;
     in1.value = pctState.v1 || '';
     in1.placeholder = '0';
     in1.addEventListener('focus', function() { lastFocusedInputId = 'pctInput1'; });
     in1.addEventListener('input', function() {
-      stateRef.percent.v1 = in1.value;
+      stateRef.percent.v1 = in1.value.slice(0, 20);
       notifyChange();
       scheduleRecalc();
     });
@@ -639,11 +718,12 @@
     in2.inputMode = 'decimal';
     in2.className = 'app-input';
     in2.id = 'pctInput2';
+    in2.maxLength = 20;
     in2.value = pctState.v2 || '';
     in2.placeholder = '0';
     in2.addEventListener('focus', function() { lastFocusedInputId = 'pctInput2'; });
     in2.addEventListener('input', function() {
-      stateRef.percent.v2 = in2.value;
+      stateRef.percent.v2 = in2.value.slice(0, 20);
       notifyChange();
       scheduleRecalc();
     });
@@ -748,6 +828,35 @@
     monthsRow.appendChild(monthsInput);
     valCard.appendChild(monthsRow);
 
+    // Deposit Monthly Replenishment Row (Operation 11)
+    var monthlyAddRow = document.createElement('div');
+    monthlyAddRow.className = 'pct-months-row is-hidden';
+    monthlyAddRow.id = 'pctMonthlyAddRow';
+    monthlyAddRow.hidden = true;
+
+    var monthlyAddLabel = document.createElement('label');
+    monthlyAddLabel.className = 'pct-round-label';
+    monthlyAddLabel.htmlFor = 'pctMonthlyAddInput';
+    monthlyAddLabel.textContent = 'Пополнение (₽/мес.):';
+    monthlyAddRow.appendChild(monthlyAddLabel);
+
+    var monthlyAddInput = document.createElement('input');
+    monthlyAddInput.type = 'text';
+    monthlyAddInput.inputMode = 'decimal';
+    monthlyAddInput.className = 'app-input pct-months-input';
+    monthlyAddInput.id = 'pctMonthlyAddInput';
+    monthlyAddInput.maxLength = 20;
+    monthlyAddInput.value = pctState.monthlyAdd || '';
+    monthlyAddInput.placeholder = '0';
+    monthlyAddInput.addEventListener('input', function() {
+      stateRef.percent.monthlyAdd = monthlyAddInput.value.slice(0, 20);
+      notifyChange();
+      scheduleRecalc();
+    });
+    monthlyAddInput.addEventListener('blur', commitPendingHistory);
+    monthlyAddRow.appendChild(monthlyAddInput);
+    valCard.appendChild(monthlyAddRow);
+
     // Deposit Compounding Mode Strip (Operation 11)
     var compModeStrip = document.createElement('div');
     compModeStrip.className = 'pct-chips-strip pct-comp-mode-strip is-hidden';
@@ -837,6 +946,20 @@
     stepBox.id = 'pctStepBox';
     resCard.appendChild(stepBox);
 
+    // Deposit Schedule Accordion (Op 11)
+    var scheduleDetails = document.createElement('details');
+    scheduleDetails.id = 'pctDepositSchedule';
+    scheduleDetails.className = 'deposit-schedule is-hidden';
+    scheduleDetails.hidden = true;
+    var scheduleSummary = document.createElement('summary');
+    scheduleSummary.className = 'deposit-schedule-summary';
+    scheduleSummary.textContent = 'График по месяцам';
+    scheduleDetails.appendChild(scheduleSummary);
+    var scheduleWrap = document.createElement('div');
+    scheduleWrap.className = 'deposit-schedule-wrap';
+    scheduleDetails.appendChild(scheduleWrap);
+    resCard.appendChild(scheduleDetails);
+
     var resActions = document.createElement('div');
     resActions.className = 'pct-result-actions';
 
@@ -847,6 +970,15 @@
     copyBtn.textContent = '📋 Скопировать';
     copyBtn.addEventListener('click', copyResult);
     resActions.appendChild(copyBtn);
+
+    var useResultBtn = document.createElement('button');
+    useResultBtn.type = 'button';
+    useResultBtn.id = 'pctUseResultBtn';
+    useResultBtn.className = 'copy-result-btn';
+    useResultBtn.setAttribute('aria-label', 'Подставить результат в первое поле');
+    useResultBtn.textContent = '↪ В поле 1';
+    useResultBtn.addEventListener('click', useResultInInput1);
+    resActions.appendChild(useResultBtn);
 
     var shareBtn = document.createElement('button');
     shareBtn.type = 'button';
@@ -880,6 +1012,7 @@
       resCard.classList.remove('visible');
       resCard.hidden = true;
     }
+    hideDepositSchedule();
   }
 
   function showResultCard() {
@@ -887,6 +1020,101 @@
     if (resCard) {
       resCard.hidden = false;
       resCard.classList.add('visible');
+    }
+  }
+
+  function hideDepositSchedule() {
+    var details = document.getElementById('pctDepositSchedule');
+    if (!details) return;
+    details.hidden = true;
+    details.classList.add('is-hidden');
+    details.open = false;
+    var wrap = details.querySelector('.deposit-schedule-wrap');
+    if (wrap) wrap.textContent = '';
+  }
+
+  function renderDepositSchedule(schedule, decimals) {
+    var details = document.getElementById('pctDepositSchedule');
+    if (!details || !window.CalcCore) return;
+    if (!Array.isArray(schedule) || !schedule.length) {
+      hideDepositSchedule();
+      return;
+    }
+
+    var summary = details.querySelector('.deposit-schedule-summary');
+    if (summary) {
+      summary.textContent = 'График по месяцам (' + schedule.length + ' мес.)';
+    }
+
+    var wrap = details.querySelector('.deposit-schedule-wrap');
+    if (!wrap) return;
+    wrap.textContent = '';
+
+    var table = document.createElement('table');
+    table.className = 'deposit-schedule-table';
+
+    var thead = document.createElement('thead');
+    var headRow = document.createElement('tr');
+    ['Мес.', 'Внесено', 'Проценты', 'Итого'].forEach(function(colTitle) {
+      var th = document.createElement('th');
+      th.scope = 'col';
+      th.textContent = colTitle;
+      headRow.appendChild(th);
+    });
+    thead.appendChild(headRow);
+    table.appendChild(thead);
+
+    var tbody = document.createElement('tbody');
+    var d = typeof decimals === 'number' && isFinite(decimals) ? decimals : 2;
+    schedule.forEach(function(row) {
+      var tr = document.createElement('tr');
+      var cells = [
+        String(row.month),
+        window.CalcCore.formatNum(row.invested, d),
+        window.CalcCore.formatNum(row.interest, d),
+        window.CalcCore.formatNum(row.balance, d)
+      ];
+      cells.forEach(function(valText) {
+        var td = document.createElement('td');
+        td.textContent = valText;
+        tr.appendChild(td);
+      });
+      tbody.appendChild(tr);
+    });
+    table.appendChild(tbody);
+    wrap.appendChild(table);
+
+    details.hidden = false;
+    details.classList.remove('is-hidden');
+  }
+
+  function useResultInInput1() {
+    if (!lastResult || typeof lastResult.rounded !== 'number' || !isFinite(lastResult.rounded) || !window.CalcCore) {
+      return;
+    }
+    clearTimeout(debounceTimer);
+    clearTimeout(historyTimer);
+
+    var formatted = window.CalcCore.formatNum(lastResult.rounded, stateRef.percent.round)
+      .replace(/[\s\u00A0\u202F]/g, '');
+
+    stateRef.percent.v1 = formatted;
+    stateRef.percent.v2 = '';
+    lastResult = null;
+
+    var in1 = document.getElementById('pctInput1');
+    var in2 = document.getElementById('pctInput2');
+    if (in1) in1.value = formatted;
+    if (in2) in2.value = '';
+
+    triggerHaptic(10);
+    notifyChange();
+    UiPercent.calculate(true);
+
+    if (stateRef.percent.op === '9') {
+      if (in1) in1.focus();
+    } else if (in2) {
+      in2.focus();
     }
   }
 
@@ -903,7 +1131,7 @@
     } else if (cur.charAt(0) === '-') {
       next = cur.slice(1);
     } else {
-      next = '-' + cur;
+      next = ('-' + cur).slice(0, 20);
     }
     inputEl.value = next;
     if (targetId === 'pctInput1') {
@@ -958,15 +1186,10 @@
     var in1 = document.getElementById('pctInput1');
     var in2 = document.getElementById('pctInput2');
     var roundSelect = document.getElementById('pctRoundSelect');
-    var monthsInput = document.getElementById('pctMonthsInput');
 
     if (in1) in1.value = pctState.v1 || '';
     if (in2) in2.value = pctState.v2 || '';
     if (roundSelect) roundSelect.value = String(pctState.round);
-    if (monthsInput) {
-      monthsInput.value = String(pctState.months || 12);
-      rawMonthsInput = monthsInput.value;
-    }
 
     syncDropdownTrigger();
     syncNdsControls();
@@ -983,15 +1206,20 @@
     if (!opMeta) return;
 
     var lbl1 = document.getElementById('pctLabel1');
+    var wrap1 = document.getElementById('pctIn1Wrapper');
     var in1 = document.getElementById('pctInput1');
     var addon1 = document.getElementById('pctAddon1');
     var sep = document.getElementById('pctSepChip');
     var lbl2 = document.getElementById('pctLabel2');
+    var wrap2 = document.getElementById('pctIn2Wrapper');
     var in2 = document.getElementById('pctInput2');
     var addon2 = document.getElementById('pctAddon2');
     var ndsSelect = document.getElementById('pctNdsSelect');
     var ndsRateStrip = document.getElementById('pctNdsRateStrip');
     var monthsRow = document.getElementById('pctMonthsRow');
+    var monthsInput = document.getElementById('pctMonthsInput');
+    var monthlyAddRow = document.getElementById('pctMonthlyAddRow');
+    var monthlyAddInput = document.getElementById('pctMonthlyAddInput');
     var compModeStrip = document.getElementById('pctCompModeStrip');
     var presetsStrip = document.getElementById('pctPresetsStrip');
     var swapBtn = document.getElementById('pctSwapBtn');
@@ -1002,9 +1230,12 @@
       addon1.textContent = opMeta.addon1 || '';
       addon1.classList.toggle('is-hidden', !opMeta.addon1);
     }
+    if (wrap1) {
+      wrap1.classList.toggle('has-addon', !!opMeta.addon1);
+    }
 
     if (sep) {
-      sep.textContent = opMeta.operator || opMeta.sep || '';
+      sep.textContent = opMeta.sep || '';
     }
 
     var isNds = opId === '9';
@@ -1026,9 +1257,27 @@
       monthsRow.classList.toggle('is-hidden', !isDeposit);
     }
 
+    if (monthlyAddRow) {
+      monthlyAddRow.hidden = !isDeposit;
+      monthlyAddRow.classList.toggle('is-hidden', !isDeposit);
+    }
+
+    if (monthsInput) {
+      monthsInput.value = String(stateRef.percent.months || 12);
+      rawMonthsInput = monthsInput.value;
+    }
+
+    if (monthlyAddInput) {
+      monthlyAddInput.value = stateRef.percent.monthlyAdd || '';
+    }
+
     if (compModeStrip) {
       compModeStrip.hidden = !isDeposit;
       compModeStrip.classList.toggle('is-hidden', !isDeposit);
+    }
+
+    if (!isDeposit) {
+      hideDepositSchedule();
     }
 
     if (swapBtn) {
@@ -1047,6 +1296,7 @@
         in2.classList.add('is-hidden');
       }
       if (addon2) addon2.classList.add('is-hidden');
+      if (wrap2) wrap2.classList.remove('has-addon');
       if (ndsSelect) {
         ndsSelect.hidden = false;
         ndsSelect.classList.remove('is-hidden');
@@ -1065,6 +1315,9 @@
       if (addon2) {
         addon2.textContent = opMeta.addon2 || '';
         addon2.classList.toggle('is-hidden', !opMeta.addon2);
+      }
+      if (wrap2) {
+        wrap2.classList.toggle('has-addon', !!opMeta.addon2);
       }
       if (ndsSelect) {
         ndsSelect.hidden = true;
@@ -1109,6 +1362,7 @@
     var formulaBox = document.getElementById('pctFormulaBox');
     var stepBox = document.getElementById('pctStepBox');
     var copyBtn = document.getElementById('pctCopyBtn');
+    var useResultBtn = document.getElementById('pctUseResultBtn');
     var shareBtn = document.getElementById('pctShareBtn');
 
     var v1 = pctState.v1;
@@ -1131,7 +1385,8 @@
         : NaN;
       opt3 = {
         months: parsedMonths,
-        compMode: pctState.compMode || 'monthly'
+        compMode: pctState.compMode || 'monthly',
+        monthlyAdd: pctState.monthlyAdd || ''
       };
     }
 
@@ -1145,12 +1400,14 @@
 
     if (result.error) {
       lastResult = null;
+      hideDepositSchedule();
       if (resVal) {
         resVal.textContent = result.error;
         resVal.classList.add('error');
         if (formulaBox) formulaBox.textContent = '';
         if (stepBox) stepBox.textContent = '';
         if (copyBtn) copyBtn.classList.add('is-hidden');
+        if (useResultBtn) useResultBtn.classList.add('is-hidden');
         if (shareBtn) shareBtn.classList.add('is-hidden');
         showResultCard();
       }
@@ -1163,19 +1420,29 @@
       formulaBox.textContent = result.formula;
       stepBox.textContent = result.step;
       if (copyBtn) copyBtn.classList.remove('is-hidden');
+      if (useResultBtn) useResultBtn.classList.remove('is-hidden');
       if (shareBtn) shareBtn.classList.remove('is-hidden');
+
+      if (opId === '11' && result.schedule) {
+        renderDepositSchedule(result.schedule, pctState.round);
+      } else {
+        hideDepositSchedule();
+      }
+
       showResultCard();
 
       lastResult = {
         op: opId,
         display: result.display,
         formula: result.formula,
+        rounded: result.rounded,
         v1: v1,
         v2: v2,
         ndsMode: opId === '9' ? (pctState.ndsMode || 1) : undefined,
         ndsRate: opId === '9' ? (pctState.ndsRate || 22) : undefined,
         months: opId === '11' ? (pctState.months || 12) : undefined,
-        compMode: opId === '11' ? (pctState.compMode || 'monthly') : undefined
+        compMode: opId === '11' ? (pctState.compMode || 'monthly') : undefined,
+        monthlyAdd: opId === '11' ? (pctState.monthlyAdd || '') : undefined
       };
 
       if (!skipHistory) {
@@ -1183,18 +1450,6 @@
       }
     }
   };
-
-  function copyTextWithFeedback(text, toastMsg) {
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(function() {
-        showToast(toastMsg);
-      }).catch(function() {
-        fallbackCopy(text, toastMsg);
-      });
-    } else {
-      fallbackCopy(text, toastMsg);
-    }
-  }
 
   function copyResult() {
     var resVal = document.getElementById('pctResultVal');
@@ -1215,48 +1470,7 @@
     var title = opMeta ? opMeta.title : 'Calc+ — Проценты';
     var shareText = title + '\n' + (lastResult.formula || lastResult.display);
 
-    if (navigator.share) {
-      navigator.share({
-        title: 'Calc+ — ' + title,
-        text: shareText
-      }).catch(function(err) {
-        if (err && err.name === 'AbortError') return;
-        copyTextWithFeedback(shareText, 'Расчёт скопирован для отправки');
-      });
-    } else {
-      copyTextWithFeedback(shareText, 'Расчёт скопирован для отправки');
-    }
-  }
-
-  function fallbackCopy(text, toastMsg) {
-    var ta = document.createElement('textarea');
-    ta.value = text;
-    ta.className = 'sr-copy-buffer';
-    document.body.appendChild(ta);
-    ta.select();
-    try {
-      document.execCommand('copy');
-      showToast(toastMsg);
-    } catch (e) {}
-    document.body.removeChild(ta);
-  }
-
-  function showToast(msg) {
-    if (window.App && typeof window.App.showToast === 'function') {
-      window.App.showToast(msg);
-      return;
-    }
-    var toast = document.getElementById('globalToast');
-    if (!toast) return;
-    var toastText = toast.querySelector('.toast-text');
-    var actionEl = toast.querySelector('.toast-action-btn');
-    if (toastText) toastText.textContent = msg;
-    if (actionEl) actionEl.classList.add('is-hidden');
-    toast.classList.add('show');
-    clearTimeout(localToastTimer);
-    localToastTimer = setTimeout(function() {
-      toast.classList.remove('show');
-    }, 2500);
+    shareOrCopy('Calc+ — ' + title, shareText, 'Расчёт скопирован для отправки');
   }
 
   function renderHistory() {
@@ -1330,6 +1544,7 @@
           if (item.compMode && ['monthly', 'yearly', 'simple'].indexOf(item.compMode) !== -1) {
             stateRef.percent.compMode = item.compMode;
           }
+          stateRef.percent.monthlyAdd = typeof item.monthlyAdd === 'string' ? item.monthlyAdd : '';
         }
         pushRecentOp(item.op);
         triggerHaptic(15);

@@ -1050,6 +1050,19 @@ body {
   transition: all 0.2s ease;
 }
 
+@media (max-width: 460px) {
+  .price-tool-icon-btn .price-tool-label {
+    display: none;
+  }
+  .price-tool-icon-btn {
+    flex: 0 0 34px;
+    width: 34px;
+    min-width: 32px;
+    padding: 0;
+    font-size: 0.8125rem;
+  }
+}
+
 @media (max-width: 420px) {
   .price-toolbar {
     gap: 3px;
@@ -1059,6 +1072,10 @@ body {
     gap: 3px;
     font-size: 0.65625rem;
     letter-spacing: -0.01em;
+  }
+  .price-tool-icon-btn {
+    padding: 0;
+    font-size: 0.8125rem;
   }
 }
 
@@ -2094,6 +2111,15 @@ body {
   font-size: 0.875rem;
   font-weight: 700;
   cursor: pointer;
+}
+
+.app-version-tag {
+  display: block;
+  text-align: center;
+  font-size: 0.6875rem;
+  color: var(--text-muted);
+  margin-top: 8px;
+  opacity: 1;
 }
 
 /* Accessibility Focus States */

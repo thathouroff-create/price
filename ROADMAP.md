@@ -1,6 +1,6 @@
 # ROADMAP — Calc+ (Калькулятор цен и процентов)
 
-Текущая версия: **v2.6.3** (обновлено 01.01.2027) · Live: [thathouroff-create.github.io/price](https://thathouroff-create.github.io/price/)
+Текущая версия: **v2.6.4** (обновлено 01.01.2027) · Live: [thathouroff-create.github.io/price](https://thathouroff-create.github.io/price/)
 
 ## Статус релизов
 
@@ -15,7 +15,8 @@
 | v2.6.0 | ✅ Завершён | Релиз аудита и 7 улучшений: `js/utils.js`, неблокирующий `#swUpdateBanner`, единый install CTA, банковская капитализация вклада + пополнение и график (`calcDepositSchedule`), безопасный `evalSimpleExpr` + умный ввод, мультисписки `#priceListsBar` (до 5), масштаб `₽/100 г` (`#priceScaleBtn`), цепочка `#pctUseResultBtn`, шаринг по ссылке `#price?d=`, кнопка шрифта `#fontScaleBtn`, WCAG AA во всех темах и оптимизация иконок (`apple-touch-icon-180.png`) |
 | v2.6.1 | ✅ Завершён | Полировка мобильного UI: 6 пресетов процентов в 1 строку (`.pct-presets-strip`), полное скрытие `#globalToast` (`opacity: 0; visibility: hidden;`), компактный заголовок карточек цен (результат в `.card-top`), чтобы 2 карточки помещались на одном экране `375×812` |
 | v2.6.2 | ✅ Завершён | Мгновенный 60fps свайп с живым следованием за пальцем (`translate3d` + snap), работа из любой точки экрана (кроме открытого списка/скролла), быстрый порог (`32px` / флик `20px`), подавление случайного `click` и неблокирующий `switchTab()` (`scheduleSave()`) |
-| **v2.6.3** | ✅ Завершён | Hotfix `.price-toolbar`: все 4 кнопки остаются на одной строке при переключении `#priceScaleBtn` с «За 1 кг» на «За 100 г» на экранах `360–375px` |
+| v2.6.3 | ✅ Завершён | Hotfix `.price-toolbar`: все 4 кнопки остаются на одной строке при переключении `#priceScaleBtn` с «За 1 кг» на «За 100 г» на экранах `360–375px` |
+| **v2.6.4** | ✅ Завершён | Иконочные кнопки `#priceShareBtn`/`#priceShareLinkBtn` на `<= 460px` (`.price-tool-icon-btn`) для гарантированно однострочного `.price-toolbar` на `320–375px` (вкл. `lg`/`1.35x`) и индикатор версии `.app-version-tag` в футере |
 
 ## Идеи на будущие релизы (Backlog)
 

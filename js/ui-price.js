@@ -38,6 +38,22 @@
     { id: 'count',  label: 'Штуки', units: ['unit'] }
   ];
 
+  var UNIT_CATEGORY_FALLBACK = {
+    kg: 'weight',
+    g: 'weight',
+    l: 'volume',
+    ml: 'volume',
+    unit: 'count',
+    pack: 'count'
+  };
+
+  function getUnitCategory(unitKey) {
+    if (root.CalcCore && root.CalcCore.UNITS && Object.prototype.hasOwnProperty.call(root.CalcCore.UNITS, unitKey)) {
+      return root.CalcCore.UNITS[unitKey].type;
+    }
+    return UNIT_CATEGORY_FALLBACK[unitKey] || 'count';
+  }
+
   var PROMO_OPTIONS = [
     { key: 'none', label: 'Без скидки' },
     { key: 'percent', label: 'Скидка %' },
@@ -476,7 +492,7 @@
     if (selectEl.id === 'priceTargetUnit') {
       targetUnitKey = selectEl.value;
       triggerHaptic(10);
-      updateTargetSavings(lastComparison);
+      updateTargetSavings(lastComparison, false);
       return;
     }
 
@@ -486,9 +502,53 @@
     var item = stateRef.products.find(function(p) { return p.id === id; });
     if (!item) return;
 
-    item.unit = selectEl.value;
+    var newUnit = selectEl.value;
+    var prevUnit = item.unit || 'kg';
+    var prevType = getUnitCategory(prevUnit);
+    var newType = getUnitCategory(newUnit);
+
+    item.unit = newUnit;
     triggerHaptic(10);
-    populateQtyPresets(card.querySelector('.qty-presets'), item.unit);
+    populateQtyPresets(card.querySelector('.qty-presets'), newUnit);
+
+    var syncedOthers = false;
+    if (newType !== prevType) {
+      stateRef.products.forEach(function(other) {
+        if (other.id === id) return;
+        if (getUnitCategory(other.unit || 'kg') !== newType) {
+          other.unit = newUnit;
+          syncedOthers = true;
+          var otherCard = container ? container.querySelector('.product-card[data-id="' + String(other.id) + '"]') : null;
+          if (otherCard) {
+            var otherDd = otherCard.querySelector('.unit-dropdown');
+            if (otherDd) syncUnitDropdownUI(otherDd, newUnit);
+            populateQtyPresets(otherCard.querySelector('.qty-presets'), newUnit);
+          }
+        }
+      });
+
+      targetUnitKey = newUnit;
+      var targetUnitEl = document.getElementById('priceTargetUnit');
+      if (targetUnitEl) {
+        syncUnitDropdownUI(targetUnitEl.closest('.unit-dropdown'), newUnit);
+      }
+
+      if (newType === 'count') {
+        stateRef.priceDisplayScale = 'base';
+      }
+
+      if (syncedOthers) {
+        var unitLabel = getUnitLabel(newUnit);
+        if (newType === 'weight') {
+          showToast('Единицы списка обновлены: вес (' + unitLabel + ')');
+        } else if (newType === 'volume') {
+          showToast('Единицы списка обновлены: объём (' + unitLabel + ')');
+        } else {
+          showToast('Единицы списка обновлены: штуки (шт)');
+        }
+      }
+    }
+
     syncActiveList();
     notifyChange();
     UiPrice.recalculate();
@@ -1419,12 +1479,12 @@
     };
   }
 
-  function updateTargetSavings(comparison) {
+  function updateTargetSavings(comparison, alignTargetUnit) {
     var outEl = document.getElementById('priceTargetSavings');
     var unitSelect = document.getElementById('priceTargetUnit');
     if (!outEl || !window.CalcCore) return;
 
-    if (unitSelect && comparison && !comparison.hasIncompatibleUnits && comparison.bestDealIdxs && comparison.bestDealIdxs.length > 0) {
+    if (alignTargetUnit && unitSelect && comparison && !comparison.hasIncompatibleUnits && comparison.bestDealIdxs && comparison.bestDealIdxs.length > 0) {
       var bestItem = comparison.items[comparison.bestDealIdxs[0]];
       if (bestItem && bestItem.valid) {
         var curMeta = window.CalcCore.UNITS[targetUnitKey];
@@ -1652,7 +1712,7 @@
       }
     }
 
-    updateTargetSavings(comparison);
+    updateTargetSavings(comparison, true);
 
     if (sortByBest) {
       var listEl = document.getElementById('productsListContainer');

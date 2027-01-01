@@ -415,10 +415,9 @@ body {
     min-width: 32px;
   }
   #panelPrice .select-unit,
-  .select-unit,
-  .unit-trigger {
+  .select-unit {
     width: 3.75rem;
-    padding: 4px 6px;
+    padding: 0 0.25rem;
   }
 }
 
@@ -1376,13 +1375,13 @@ body {
   top: calc(100% + 4px);
   right: 0;
   min-width: 112px;
-  max-height: min(240px, 45dvh);
+  max-height: min(340px, 60dvh);
   overflow-y: auto;
   background: var(--bg-surface);
   border: 1px solid var(--accent);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-lg);
-  padding: 5px;
+  padding: 4px;
   z-index: 40;
   clip-path: inset(0 round var(--radius-md));
   scrollbar-width: thin;
@@ -1390,13 +1389,13 @@ body {
 }
 
 .unit-op-group + .unit-op-group {
-  margin-top: 4px;
-  padding-top: 4px;
+  margin-top: 3px;
+  padding-top: 3px;
   border-top: 1px solid var(--card-border);
 }
 
 .unit-op-group-label {
-  padding: 3px 8px;
+  padding: 2px 8px;
   font-size: 0.625rem;
   font-weight: 700;
   text-transform: uppercase;
@@ -1406,8 +1405,8 @@ body {
 
 .unit-option {
   width: 100%;
-  min-height: 34px;
-  padding: 5px 10px;
+  min-height: 32px;
+  padding: 4px 10px;
   background: transparent;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
@@ -1421,6 +1420,13 @@ body {
   justify-content: space-between;
   text-align: left;
   transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+@media (max-width: 360px) {
+  .unit-trigger {
+    width: 3.75rem;
+    padding: 4px 6px;
+  }
 }
 
 .unit-option:hover,

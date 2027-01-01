@@ -684,6 +684,109 @@
         fontScaleBtn.click();
         assertEq('3rd fontScaleBtn click -> md', document.documentElement.getAttribute('data-font-scale'), 'md');
 
+        /* ==================================================================
+         * G. v2.6.5 AC-1 & AC-3: clip-path rounded scrollbar & custom unit combobox
+         * ================================================================== */
+        // AC-1: .pct-op-listbox computed clipPath includes inset( and round
+        var pctClipPath = window.getComputedStyle(listbox).clipPath || '';
+        assert('v2.6.5 AC-1: .pct-op-listbox computed clipPath includes inset( and round',
+          pctClipPath.indexOf('inset(') !== -1 && pctClipPath.indexOf('round') !== -1,
+          'clipPath=' + pctClipPath);
+
+        // AC-3: Custom .unit-dropdown in product card & #priceTargetUnit
+        tabPrice.click();
+        var v265Card = document.querySelector('#productsListContainer .product-card');
+        assert('v2.6.5 AC-3: product card exists', !!v265Card);
+        var uDropdown = v265Card.querySelector('.unit-dropdown');
+        var uTrigger = uDropdown && uDropdown.querySelector('.unit-trigger');
+        var uListbox = uDropdown && uDropdown.querySelector('.unit-listbox');
+        var uSelect = uDropdown && uDropdown.querySelector('.select-unit');
+        var uTriggerLabel = uTrigger && uTrigger.querySelector('.unit-trigger-label');
+        assert('v2.6.5 AC-3: product card custom unit dropdown parts exist',
+          !!uDropdown && !!uTrigger && !!uListbox && !!uSelect && !!uTriggerLabel);
+        assertEq('v2.6.5 AC-3: data-no-swipe="true" is on .unit-listbox', uListbox.getAttribute('data-no-swipe'), 'true');
+        assertEq('v2.6.5 AC-3: data-no-swipe is NOT on .unit-dropdown', uDropdown.getAttribute('data-no-swipe'), null);
+
+        var unitClipPath = window.getComputedStyle(uListbox).clipPath || '';
+        assert('v2.6.5 AC-1: .unit-listbox computed clipPath includes inset( and round',
+          unitClipPath.indexOf('inset(') !== -1 && unitClipPath.indexOf('round') !== -1,
+          'clipPath=' + unitClipPath);
+
+        // Set price=100, qty=500, unit=kg first so switching to g verifies live recalculation (0,2 -> 200)
+        setInputVal(v265Card.querySelector('.input-price'), '100');
+        setInputVal(v265Card.querySelector('.input-qty'), '500');
+        uSelect.value = 'kg';
+        uSelect.dispatchEvent(new Event('change', { bubbles: true }));
+        assertEq('v2.6.5 AC-3: programmatic .select-unit change syncs trigger label to кг', uTriggerLabel.textContent, 'кг');
+
+        // Open product card unit dropdown
+        uTrigger.click();
+        assertEq('v2.6.5 AC-3: opening .unit-trigger sets aria-expanded="true"', uTrigger.getAttribute('aria-expanded'), 'true');
+        assert('v2.6.5 AC-3: opening .unit-trigger reveals .unit-listbox and adds .dropdown-open to card',
+          !uListbox.hidden && !uListbox.classList.contains('is-hidden') && v265Card.classList.contains('dropdown-open'));
+
+        // Select option 'g' -> updates trigger label, hidden select, closes listbox, removes .dropdown-open, recalculates
+        var gOpt = uListbox.querySelector('.unit-option[data-unit="g"]');
+        assert('v2.6.5 AC-3: .unit-option[data-unit="g"] exists', !!gOpt);
+        gOpt.click();
+        assertEq('v2.6.5 AC-3: selecting g updates trigger label to г', uTriggerLabel.textContent, 'г');
+        assertEq('v2.6.5 AC-3: selecting g updates hidden .select-unit to g', uSelect.value, 'g');
+        assert('v2.6.5 AC-3: selecting option closes listbox and removes .dropdown-open',
+          uListbox.hidden && uListbox.classList.contains('is-hidden') && !v265Card.classList.contains('dropdown-open'));
+        assertEq('v2.6.5 AC-3: selecting g triggers recalculation (100₽ / 500г = 200 ₽/кг)',
+          normSpaces(v265Card.querySelector('.price-num').textContent), '200');
+
+        // Keyboard ArrowDown -> Enter selects next option cleanly
+        uTrigger.focus();
+        keyEvent(uTrigger, 'ArrowDown');
+        assert('v2.6.5 AC-3: ArrowDown on .unit-trigger opens listbox and adds .dropdown-open',
+          !uListbox.hidden && v265Card.classList.contains('dropdown-open'));
+        var unitOpts = Array.prototype.slice.call(uListbox.querySelectorAll('.unit-option'));
+        assert('v2.6.5 AC-3: ArrowDown focuses an option in .unit-listbox', unitOpts.indexOf(document.activeElement) !== -1);
+        keyEvent(uListbox, 'ArrowDown');
+        var kbTargetUnit = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.unit : '';
+        keyEvent(uListbox, 'Enter');
+        assertEq('v2.6.5 AC-3: Enter selects focused unit option (' + kbTargetUnit + ')', uSelect.value, kbTargetUnit);
+        assert('v2.6.5 AC-3: Enter closes listbox, removes .dropdown-open, and restores focus to trigger',
+          uListbox.hidden && !v265Card.classList.contains('dropdown-open') && document.activeElement === uTrigger);
+
+        // Escape closes without changing selection
+        uTrigger.click();
+        assert('v2.6.5 AC-3: re-opening .unit-dropdown works', !uListbox.hidden && v265Card.classList.contains('dropdown-open'));
+        keyEvent(document, 'Escape');
+        assert('v2.6.5 AC-3: Escape closes listbox, removes .dropdown-open, preserves value, restores focus',
+          uListbox.hidden && !v265Card.classList.contains('dropdown-open') && uSelect.value === kbTargetUnit && document.activeElement === uTrigger);
+
+        // Programmatic .select-unit change syncs trigger label
+        uSelect.value = 'ml';
+        uSelect.dispatchEvent(new Event('change', { bubbles: true }));
+        assertEq('v2.6.5 AC-3: programmatic .select-unit change to ml syncs trigger label to мл', uTriggerLabel.textContent, 'мл');
+
+        // #priceTargetUnit custom dropdown
+        var targetUnitSelect = document.getElementById('priceTargetUnit');
+        var targetDropdown = targetUnitSelect && targetUnitSelect.closest('.unit-dropdown');
+        var targetTrigger = targetDropdown && targetDropdown.querySelector('.unit-trigger');
+        var targetListbox = targetDropdown && targetDropdown.querySelector('.unit-listbox');
+        var targetLabel = targetTrigger && targetTrigger.querySelector('.unit-trigger-label');
+        var targetCard = targetDropdown && targetDropdown.closest('.price-target-card');
+        assert('v2.6.5 AC-3: #priceTargetUnit custom .unit-dropdown parts exist',
+          !!targetDropdown && !!targetTrigger && !!targetListbox && !!targetLabel && !!targetCard);
+        assertEq('v2.6.5 AC-3: target .unit-listbox has data-no-swipe="true"', targetListbox.getAttribute('data-no-swipe'), 'true');
+        assertEq('v2.6.5 AC-3: target .unit-dropdown has NO data-no-swipe', targetDropdown.getAttribute('data-no-swipe'), null);
+
+        targetTrigger.click();
+        assert('v2.6.5 AC-3: opening target unit dropdown adds .dropdown-open to .price-target-card',
+          !targetListbox.hidden && targetCard.classList.contains('dropdown-open'));
+        targetListbox.querySelector('.unit-option[data-unit="l"]').click();
+        assertEq('v2.6.5 AC-3: selecting l on target updates trigger label to л', targetLabel.textContent, 'л');
+        assertEq('v2.6.5 AC-3: selecting l on target updates #priceTargetUnit.value to l', targetUnitSelect.value, 'l');
+        assert('v2.6.5 AC-3: selecting target option closes listbox and removes .dropdown-open',
+          targetListbox.hidden && !targetCard.classList.contains('dropdown-open'));
+
+        targetUnitSelect.value = 'kg';
+        targetUnitSelect.dispatchEvent(new Event('change', { bubbles: true }));
+        assertEq('v2.6.5 AC-3: programmatic #priceTargetUnit change to kg syncs trigger label to кг', targetLabel.textContent, 'кг');
+
       } finally {
         // Flush debounced save timer via pagehide, then prevent navigation pagehide from overwriting restored localStorage
         try { window.dispatchEvent(new Event('pagehide')); } catch (e) {}

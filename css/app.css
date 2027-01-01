@@ -415,9 +415,10 @@ body {
     min-width: 32px;
   }
   #panelPrice .select-unit,
-  .select-unit {
+  .select-unit,
+  .unit-trigger {
     width: 3.75rem;
-    padding: 0 0.25rem;
+    padding: 4px 6px;
   }
 }
 
@@ -1269,14 +1270,25 @@ body {
   grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
   gap: 6px;
   margin-bottom: 5px;
-  align-items: end;
+  align-items: stretch;
+}
+
+#panelPrice .input-cell {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
 }
 
 #panelPrice .input-cell label {
   font-size: 0.625rem;
   font-weight: 700;
-  margin-bottom: 2px;
+  padding-left: 2px;
+  line-height: 1.2;
+  margin-bottom: 3px;
   letter-spacing: 0.04em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 #panelPrice .app-input {
@@ -1304,6 +1316,124 @@ body {
   box-sizing: border-box;
   display: inline-block;
   vertical-align: middle;
+}
+
+.product-card.dropdown-open,
+.price-target-card.dropdown-open {
+  z-index: 30;
+}
+
+.unit-dropdown {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.unit-trigger {
+  width: 4.25rem;
+  min-height: 2.125rem;
+  padding: 4px 8px;
+  background: var(--input-bg);
+  border: 1px solid var(--input-border);
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.unit-trigger:hover,
+.unit-trigger[aria-expanded="true"] {
+  border-color: var(--input-focus);
+  box-shadow: 0 0 0 3px var(--accent-glow);
+}
+
+.unit-trigger-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.unit-trigger-chevron {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+  transition: transform 0.15s ease;
+}
+
+.unit-trigger[aria-expanded="true"] .unit-trigger-chevron {
+  transform: rotate(180deg);
+}
+
+.unit-listbox {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  min-width: 112px;
+  max-height: min(240px, 45dvh);
+  overflow-y: auto;
+  background: var(--bg-surface);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+  padding: 5px;
+  z-index: 40;
+  clip-path: inset(0 round var(--radius-md));
+  scrollbar-width: thin;
+  scrollbar-color: var(--card-border) transparent;
+}
+
+.unit-op-group + .unit-op-group {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--card-border);
+}
+
+.unit-op-group-label {
+  padding: 3px 8px;
+  font-size: 0.625rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.unit-option {
+  width: 100%;
+  min-height: 34px;
+  padding: 5px 10px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  text-align: left;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.unit-option:hover,
+.unit-option:focus-visible {
+  background: var(--bg-surface-elevated);
+  border-color: var(--card-border);
+}
+
+.unit-option.selected,
+.unit-option[aria-selected="true"] {
+  background: var(--accent-glow);
+  border-color: var(--accent);
+  color: var(--accent-light);
 }
 
 #panelPrice .input-addon {
@@ -1483,6 +1613,26 @@ body {
   box-shadow: var(--shadow-lg);
   padding: 6px;
   z-index: 40;
+  clip-path: inset(0 round var(--radius-md));
+  scrollbar-width: thin;
+  scrollbar-color: var(--card-border) transparent;
+}
+
+.pct-op-listbox::-webkit-scrollbar,
+.unit-listbox::-webkit-scrollbar {
+  width: 6px;
+}
+
+.pct-op-listbox::-webkit-scrollbar-track,
+.unit-listbox::-webkit-scrollbar-track {
+  background: transparent;
+  margin: 10px 0;
+}
+
+.pct-op-listbox::-webkit-scrollbar-thumb,
+.unit-listbox::-webkit-scrollbar-thumb {
+  background: var(--card-border);
+  border-radius: 9999px;
 }
 
 .pct-op-group + .pct-op-group {
@@ -2132,6 +2282,8 @@ input:focus-visible,
 .item-name-input:focus-visible,
 .pct-op-trigger:focus-visible,
 .pct-op-option:focus-visible,
+.unit-trigger:focus-visible,
+.unit-option:focus-visible,
 .pct-chip-btn:focus-visible,
 .qty-preset-btn:focus-visible,
 .price-tool-btn:focus-visible,

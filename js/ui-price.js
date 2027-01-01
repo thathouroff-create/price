@@ -20,6 +20,7 @@
   var localToastTimer = null;
   var openPackIds = {};
   var openPromoIds = {};
+  var globalListenersBound = false;
 
   var MAX_LISTS = 5;
 
@@ -29,6 +30,12 @@
     { key: 'l', label: 'л' },
     { key: 'ml', label: 'мл' },
     { key: 'unit', label: 'шт' }
+  ];
+
+  var UNIT_GROUPS = [
+    { id: 'weight', label: 'Вес', units: ['kg', 'g'] },
+    { id: 'volume', label: 'Объём', units: ['l', 'ml'] },
+    { id: 'count',  label: 'Штуки', units: ['unit'] }
   ];
 
   var PROMO_OPTIONS = [
@@ -113,7 +120,14 @@
       container.addEventListener('input', handleInput);
       container.addEventListener('change', handleChange);
       container.addEventListener('click', handleClick);
+      container.addEventListener('keydown', handleKeydown);
       container.addEventListener('focusout', handleFocusOut);
+    }
+
+    if (!globalListenersBound) {
+      globalListenersBound = true;
+      document.addEventListener('click', handleDocumentClick);
+      document.addEventListener('keydown', handleDocumentKeydown);
     }
 
     UiPrice.render();
@@ -266,13 +280,277 @@
     UiPrice.recalculate();
   }
 
+  function getUnitLabel(unitKey) {
+    for (var i = 0; i < UNITS.length; i++) {
+      if (UNITS[i].key === unitKey) return UNITS[i].label;
+    }
+    return 'кг';
+  }
+
+  function closeAllUnitDropdowns(restoreTrigger) {
+    if (!container) return;
+    var openBoxes = container.querySelectorAll('.unit-listbox:not(.is-hidden)');
+    openBoxes.forEach(function(lb) {
+      lb.hidden = true;
+      lb.classList.add('is-hidden');
+      var dd = lb.closest('.unit-dropdown');
+      if (dd) {
+        var tr = dd.querySelector('.unit-trigger');
+        if (tr) tr.setAttribute('aria-expanded', 'false');
+      }
+    });
+    var openCards = container.querySelectorAll('.product-card.dropdown-open, .price-target-card.dropdown-open');
+    openCards.forEach(function(card) {
+      card.classList.remove('dropdown-open');
+    });
+    if (restoreTrigger && typeof restoreTrigger.focus === 'function') {
+      restoreTrigger.focus();
+    }
+  }
+
+  function openUnitDropdown(dropdown, focusSelected) {
+    if (!dropdown) return;
+    var trigger = dropdown.querySelector('.unit-trigger');
+    var listbox = dropdown.querySelector('.unit-listbox');
+    if (!trigger || !listbox) return;
+
+    closeAllUnitDropdowns(null);
+
+    var parentCard = dropdown.closest('.product-card, .price-target-card');
+    if (parentCard) parentCard.classList.add('dropdown-open');
+
+    listbox.hidden = false;
+    listbox.classList.remove('is-hidden');
+    trigger.setAttribute('aria-expanded', 'true');
+
+    if (focusSelected) {
+      var selectedEl = listbox.querySelector('.unit-option[aria-selected="true"]') ||
+        listbox.querySelector('.unit-option');
+      if (selectedEl) selectedEl.focus();
+    }
+  }
+
+  function syncUnitDropdownUI(dropdown, unitKey) {
+    if (!dropdown) return;
+    var labelEl = dropdown.querySelector('.unit-trigger-label');
+    if (labelEl) labelEl.textContent = getUnitLabel(unitKey);
+
+    var options = dropdown.querySelectorAll('.unit-option');
+    options.forEach(function(optBtn) {
+      var isSelected = optBtn.dataset.unit === unitKey;
+      optBtn.classList.toggle('selected', isSelected);
+      optBtn.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+    });
+
+    var hiddenSelect = dropdown.querySelector('select');
+    if (hiddenSelect && hiddenSelect.value !== unitKey) {
+      hiddenSelect.value = unitKey;
+    }
+  }
+
+  function createUnitDropdown(opts) {
+    var initialUnit = opts.initialUnit || 'kg';
+    var wrapper = document.createElement('div');
+    wrapper.className = 'unit-dropdown';
+
+    var trigger = document.createElement('button');
+    trigger.type = 'button';
+    trigger.className = 'unit-trigger';
+    trigger.setAttribute('role', 'combobox');
+    trigger.setAttribute('aria-haspopup', 'listbox');
+    trigger.setAttribute('aria-expanded', 'false');
+    trigger.setAttribute('aria-controls', opts.listboxId);
+    trigger.setAttribute('aria-label', opts.ariaLabel);
+
+    var triggerLabel = document.createElement('span');
+    triggerLabel.className = 'unit-trigger-label';
+    triggerLabel.textContent = getUnitLabel(initialUnit);
+    trigger.appendChild(triggerLabel);
+
+    var triggerChevron = document.createElement('span');
+    triggerChevron.className = 'unit-trigger-chevron';
+    triggerChevron.setAttribute('aria-hidden', 'true');
+    triggerChevron.textContent = '▾';
+    trigger.appendChild(triggerChevron);
+    wrapper.appendChild(trigger);
+
+    var listbox = document.createElement('div');
+    listbox.id = opts.listboxId;
+    listbox.className = 'unit-listbox is-hidden';
+    listbox.setAttribute('role', 'listbox');
+    listbox.tabIndex = -1;
+    listbox.hidden = true;
+    listbox.setAttribute('data-no-swipe', 'true');
+    listbox.setAttribute('aria-label', opts.ariaLabel);
+
+    UNIT_GROUPS.forEach(function(grp) {
+      var groupEl = document.createElement('div');
+      groupEl.className = 'unit-op-group';
+      groupEl.setAttribute('role', 'group');
+      var grpLabelId = opts.listboxId + '-grp-' + grp.id;
+      groupEl.setAttribute('aria-labelledby', grpLabelId);
+
+      var heading = document.createElement('div');
+      heading.className = 'unit-op-group-label';
+      heading.id = grpLabelId;
+      heading.textContent = grp.label;
+      groupEl.appendChild(heading);
+
+      grp.units.forEach(function(uKey) {
+        var isSel = uKey === initialUnit;
+        var optBtn = document.createElement('button');
+        optBtn.type = 'button';
+        optBtn.className = 'unit-option' + (isSel ? ' selected' : '');
+        optBtn.setAttribute('role', 'option');
+        optBtn.dataset.unit = uKey;
+        optBtn.setAttribute('aria-selected', isSel ? 'true' : 'false');
+        optBtn.textContent = getUnitLabel(uKey);
+        groupEl.appendChild(optBtn);
+      });
+
+      listbox.appendChild(groupEl);
+    });
+    wrapper.appendChild(listbox);
+
+    var selectEl = document.createElement('select');
+    if (opts.selectId) selectEl.id = opts.selectId;
+    selectEl.className = opts.selectClassName + ' sr-only';
+    selectEl.tabIndex = -1;
+    selectEl.hidden = true;
+    selectEl.setAttribute('aria-hidden', 'true');
+    selectEl.setAttribute('aria-label', opts.ariaLabel);
+    UNITS.forEach(function(u) {
+      var opt = document.createElement('option');
+      opt.value = u.key;
+      opt.textContent = u.label;
+      if (u.key === initialUnit) opt.selected = true;
+      selectEl.appendChild(opt);
+    });
+    wrapper.appendChild(selectEl);
+
+    return wrapper;
+  }
+
+  function handleDocumentClick(e) {
+    if (!container) return;
+    var openListbox = container.querySelector('.unit-listbox:not(.is-hidden)');
+    if (!openListbox) return;
+    var openDropdown = openListbox.closest('.unit-dropdown');
+    if (openDropdown && !openDropdown.contains(e.target)) {
+      closeAllUnitDropdowns(null);
+    }
+  }
+
+  function handleDocumentKeydown(e) {
+    if (!container) return;
+    var openListbox = container.querySelector('.unit-listbox:not(.is-hidden)');
+    if (!openListbox) return;
+    var openDropdown = openListbox.closest('.unit-dropdown');
+    var openTrigger = openDropdown ? openDropdown.querySelector('.unit-trigger') : null;
+
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      closeAllUnitDropdowns(openTrigger);
+    } else if (e.key === 'Tab') {
+      closeAllUnitDropdowns(null);
+    }
+  }
+
+  function selectUnitFromOption(optionBtn) {
+    var dropdown = optionBtn.closest('.unit-dropdown');
+    if (!dropdown) return;
+    var unitKey = optionBtn.dataset.unit;
+    if (!unitKey) return;
+
+    var trigger = dropdown.querySelector('.unit-trigger');
+    var selectEl = dropdown.querySelector('select');
+    syncUnitDropdownUI(dropdown, unitKey);
+    closeAllUnitDropdowns(trigger);
+
+    if (selectEl) {
+      applyUnitSelectChange(selectEl);
+    }
+  }
+
+  function applyUnitSelectChange(selectEl) {
+    if (selectEl.id === 'priceTargetUnit') {
+      targetUnitKey = selectEl.value;
+      triggerHaptic(10);
+      updateTargetSavings(lastComparison);
+      return;
+    }
+
+    var card = selectEl.closest('.product-card');
+    if (!card) return;
+    var id = parseInt(card.dataset.id, 10);
+    var item = stateRef.products.find(function(p) { return p.id === id; });
+    if (!item) return;
+
+    item.unit = selectEl.value;
+    triggerHaptic(10);
+    populateQtyPresets(card.querySelector('.qty-presets'), item.unit);
+    syncActiveList();
+    notifyChange();
+    UiPrice.recalculate();
+  }
+
+  function handleKeydown(e) {
+    var trigger = e.target.closest('.unit-trigger');
+    if (trigger) {
+      var dropdown = trigger.closest('.unit-dropdown');
+      var listbox = dropdown ? dropdown.querySelector('.unit-listbox') : null;
+      var isOpen = listbox && !listbox.hidden && !listbox.classList.contains('is-hidden');
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        openUnitDropdown(dropdown, true);
+      } else if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        if (isOpen) {
+          closeAllUnitDropdowns(null);
+        } else {
+          openUnitDropdown(dropdown, true);
+        }
+      }
+      return;
+    }
+
+    var listboxEl = e.target.closest('.unit-listbox');
+    if (listboxEl) {
+      var options = Array.prototype.slice.call(listboxEl.querySelectorAll('.unit-option'));
+      if (!options.length) return;
+      var idx = options.indexOf(document.activeElement);
+
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        options[idx < options.length - 1 ? idx + 1 : 0].focus();
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        options[idx > 0 ? idx - 1 : options.length - 1].focus();
+      } else if (e.key === 'Home') {
+        e.preventDefault();
+        options[0].focus();
+      } else if (e.key === 'End') {
+        e.preventDefault();
+        options[options.length - 1].focus();
+      } else if (e.key === 'Enter' || e.key === ' ') {
+        var focusedOpt = document.activeElement && document.activeElement.classList.contains('unit-option')
+          ? document.activeElement
+          : options[0];
+        if (focusedOpt) {
+          e.preventDefault();
+          triggerHaptic(10);
+          selectUnitFromOption(focusedOpt);
+        }
+      }
+    }
+  }
+
   function handleChange(e) {
     var target = e.target;
 
     if (target.id === 'priceTargetUnit') {
-      targetUnitKey = target.value;
-      triggerHaptic(10);
-      updateTargetSavings(lastComparison);
+      syncUnitDropdownUI(target.closest('.unit-dropdown'), target.value);
+      applyUnitSelectChange(target);
       return;
     }
 
@@ -283,9 +561,9 @@
     if (!item) return;
 
     if (target.classList.contains('select-unit')) {
-      item.unit = target.value;
-      triggerHaptic(10);
-      populateQtyPresets(card.querySelector('.qty-presets'), item.unit);
+      syncUnitDropdownUI(target.closest('.unit-dropdown'), target.value);
+      applyUnitSelectChange(target);
+      return;
     } else if (target.classList.contains('select-promo')) {
       item.promoType = target.value;
       triggerHaptic(10);
@@ -309,6 +587,28 @@
 
   function handleClick(e) {
     var target = e.target;
+
+    // Unit dropdown trigger & option
+    var unitTrigger = target.closest('.unit-trigger');
+    if (unitTrigger) {
+      var dd = unitTrigger.closest('.unit-dropdown');
+      var lb = dd ? dd.querySelector('.unit-listbox') : null;
+      var isOpen = lb && !lb.hidden && !lb.classList.contains('is-hidden');
+      triggerHaptic(10);
+      if (isOpen) {
+        closeAllUnitDropdowns(null);
+      } else {
+        openUnitDropdown(dd, true);
+      }
+      return;
+    }
+
+    var unitOption = target.closest('.unit-option');
+    if (unitOption) {
+      triggerHaptic(10);
+      selectUnitFromOption(unitOption);
+      return;
+    }
 
     // Switch active list
     var listBtn = target.closest('.price-list-btn');
@@ -714,17 +1014,14 @@
     targetInput.setAttribute('aria-label', 'Целевой объём или количество');
     targetControls.appendChild(targetInput);
 
-    var targetUnitSelect = document.createElement('select');
-    targetUnitSelect.id = 'priceTargetUnit';
-    targetUnitSelect.className = 'app-select price-target-unit';
-    targetUnitSelect.setAttribute('aria-label', 'Единица целевого объёма');
-    UNITS.forEach(function(u) {
-      var uOpt = document.createElement('option');
-      uOpt.value = u.key;
-      uOpt.textContent = u.label;
-      targetUnitSelect.appendChild(uOpt);
+    var targetUnitDropdown = createUnitDropdown({
+      listboxId: 'unit-listbox-target',
+      selectId: 'priceTargetUnit',
+      selectClassName: 'app-select price-target-unit',
+      ariaLabel: 'Единица целевого объёма',
+      initialUnit: targetUnitKey || 'kg'
     });
-    targetControls.appendChild(targetUnitSelect);
+    targetControls.appendChild(targetUnitDropdown);
 
     targetRow.appendChild(targetControls);
     targetBox.appendChild(targetRow);
@@ -870,17 +1167,15 @@
     inputQty.placeholder = '0';
     qtyWrapper.appendChild(inputQty);
 
-    var selectUnit = document.createElement('select');
-    selectUnit.className = 'app-select select-unit';
-    selectUnit.setAttribute('aria-label', 'Единица измерения');
-    UNITS.forEach(function(u) {
-      var opt = document.createElement('option');
-      opt.value = u.key;
-      opt.textContent = u.label;
-      if (u.key === p.unit) opt.selected = true;
-      selectUnit.appendChild(opt);
+    var initialUnit = p.unit === 'pack' ? 'unit' : (p.unit || 'kg');
+    var unitDropdown = createUnitDropdown({
+      listboxId: 'unit-listbox-' + p.id,
+      selectId: '',
+      selectClassName: 'app-select select-unit',
+      ariaLabel: 'Единица измерения',
+      initialUnit: initialUnit
     });
-    qtyWrapper.appendChild(selectUnit);
+    qtyWrapper.appendChild(unitDropdown);
     cellQty.appendChild(qtyWrapper);
     grid.appendChild(cellQty);
 
@@ -1139,6 +1434,7 @@
         if (unitSelect.value !== targetUnitKey) {
           unitSelect.value = targetUnitKey;
         }
+        syncUnitDropdownUI(unitSelect.closest('.unit-dropdown'), targetUnitKey);
       }
     }
 

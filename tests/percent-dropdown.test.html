@@ -787,6 +787,94 @@
         targetUnitSelect.dispatchEvent(new Event('change', { bubbles: true }));
         assertEq('v2.6.5 AC-3: programmatic #priceTargetUnit change to kg syncs trigger label to кг', targetLabel.textContent, 'кг');
 
+        /* ==================================================================
+         * H. v2.6.6 AC-1..AC-3: Full 5-option .unit-listbox & cross-category sync
+         * ================================================================== */
+        var v266Cards = document.querySelectorAll('#productsListContainer .product-card');
+        assert('v2.6.6: at least 2 product cards exist', v266Cards.length >= 2);
+        var cardA = v266Cards[0];
+        var cardB = v266Cards[1];
+        var trigA = cardA.querySelector('.unit-trigger');
+        var lbA = cardA.querySelector('.unit-listbox');
+        var selA = cardA.querySelector('.select-unit');
+        var lblA = cardA.querySelector('.unit-trigger-label');
+        var selB = cardB.querySelector('.select-unit');
+        var lblB = cardB.querySelector('.unit-trigger-label');
+        var verdictBanner = document.getElementById('priceVerdictBanner');
+        var scaleBtn266 = document.getElementById('priceScaleBtn');
+
+        // Start cleanly with both cards in kg and valid numbers
+        setInputVal(cardA.querySelector('.input-price'), '100');
+        setInputVal(cardA.querySelector('.input-qty'), '1');
+        setInputVal(cardB.querySelector('.input-price'), '120');
+        setInputVal(cardB.querySelector('.input-qty'), '1');
+        selA.value = 'kg';
+        selA.dispatchEvent(new Event('change', { bubbles: true }));
+        selB.value = 'kg';
+        selB.dispatchEvent(new Event('change', { bubbles: true }));
+
+        // AC-1: Open .unit-listbox -> all 5 options visible completely with zero vertical scroll clipping
+        trigA.click();
+        var allUnitOpts = Array.prototype.slice.call(lbA.querySelectorAll('.unit-option'));
+        var optLabels = allUnitOpts.map(function(o) { return o.textContent.trim(); });
+        assertEq('v2.6.6 AC-1: .unit-listbox has all 5 unit options (кг, г, л, мл, шт)',
+          JSON.stringify(optLabels), JSON.stringify(['кг', 'г', 'л', 'мл', 'шт']));
+        assert('v2.6.6 AC-1: .unit-listbox has zero vertical scroll (scrollHeight <= clientHeight + 1)',
+          lbA.scrollHeight <= lbA.clientHeight + 1,
+          'scrollHeight=' + lbA.scrollHeight + ', clientHeight=' + lbA.clientHeight);
+        var lbRect = lbA.getBoundingClientRect();
+        var allOptsFit = allUnitOpts.every(function(o) {
+          var r = o.getBoundingClientRect();
+          return r.height > 0 && r.top >= lbRect.top - 1 && r.bottom <= lbRect.bottom + 1;
+        });
+        assert('v2.6.6 AC-1: all 5 options fit inside .unit-listbox bounding box', allOptsFit);
+
+        // AC-3: Same-category change (kg -> g) changes ONLY Card 1, keeps Card 2 at kg
+        lbA.querySelector('.unit-option[data-unit="g"]').click();
+        assertEq('v2.6.6 AC-3: Card 1 updated to g', selA.value, 'g');
+        assertEq('v2.6.6 AC-3: Card 2 stays at kg on same-category change', selB.value, 'kg');
+        assertEq('v2.6.6 AC-3: Card 2 trigger label stays кг', lblB.textContent, 'кг');
+
+        // Reset Card 1 to kg, then test AC-2: cross-category change (kg -> l)
+        trigA.click();
+        lbA.querySelector('.unit-option[data-unit="kg"]').click();
+        trigA.click();
+        lbA.querySelector('.unit-option[data-unit="l"]').click();
+        assertEq('v2.6.6 AC-2: Card 1 changed to l', selA.value, 'l');
+        assertEq('v2.6.6 AC-2: Card 2 hidden select auto-synced to l', selB.value, 'l');
+        assertEq('v2.6.6 AC-2: Card 2 trigger label auto-synced to л', lblB.textContent, 'л');
+        var cardBLPresets = Array.prototype.map.call(cardB.querySelectorAll('.qty-preset-btn'), function(b) { return b.dataset.qtyPreset; });
+        assertEq('v2.6.6 AC-2: Card 2 qty presets updated for l', JSON.stringify(cardBLPresets), JSON.stringify(['0.5', '1', '1.5', '2']));
+        assertEq('v2.6.6 AC-2: #priceTargetUnit auto-synced to l', targetUnitSelect.value, 'l');
+        assertEq('v2.6.6 AC-2: target trigger label auto-synced to л', targetLabel.textContent, 'л');
+        assert('v2.6.6 AC-2: verdict banner does NOT have .warning after cross-category sync',
+          verdictBanner && !verdictBanner.classList.contains('warning'));
+
+        // AC-2: Switching from volume (with per100 scale active) to unit ('шт') syncs Card 2, target, presets & resets priceDisplayScale to 'base'
+        if (scaleBtn266 && scaleBtn266.getAttribute('aria-pressed') !== 'true') {
+          scaleBtn266.click();
+        }
+        assertEq('v2.6.6 AC-2 setup: scaleBtn active (per100) before switching to unit', scaleBtn266.getAttribute('aria-pressed'), 'true');
+        trigA.click();
+        lbA.querySelector('.unit-option[data-unit="unit"]').click();
+        assertEq('v2.6.6 AC-2: Card 1 changed to unit', selA.value, 'unit');
+        assertEq('v2.6.6 AC-2: Card 2 auto-synced to unit', selB.value, 'unit');
+        assertEq('v2.6.6 AC-2: Card 2 trigger label auto-synced to шт', lblB.textContent, 'шт');
+        var cardBUnitPresets = Array.prototype.map.call(cardB.querySelectorAll('.qty-preset-btn'), function(b) { return b.dataset.qtyPreset; });
+        assertEq('v2.6.6 AC-2: Card 2 qty presets updated for unit (1, 2, 5, 10)', JSON.stringify(cardBUnitPresets), JSON.stringify(['1', '2', '5', '10']));
+        assertEq('v2.6.6 AC-2: #priceTargetUnit auto-synced to unit', targetUnitSelect.value, 'unit');
+        assertEq('v2.6.6 AC-2: target trigger label auto-synced to шт', targetLabel.textContent, 'шт');
+        assert('v2.6.6 AC-2: verdict banner does NOT have .warning after sync to unit',
+          verdictBanner && !verdictBanner.classList.contains('warning'));
+
+        // Switch back to kg and confirm priceDisplayScale was reset to 'base'
+        trigA.click();
+        lbA.querySelector('.unit-option[data-unit="kg"]').click();
+        assertEq('v2.6.6 AC-2: priceDisplayScale was reset to base (aria-pressed=false)',
+          scaleBtn266.getAttribute('aria-pressed'), 'false');
+        assertEq('v2.6.6 AC-2: scaleBtn label restored to За 1 кг (base)',
+          scaleBtn266.textContent, '⚖️ За 1 кг');
+
       } finally {
         // Flush debounced save timer via pagehide, then prevent navigation pagehide from overwriting restored localStorage
         try { window.dispatchEvent(new Event('pagehide')); } catch (e) {}

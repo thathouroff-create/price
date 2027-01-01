@@ -1,6 +1,6 @@
 # ROADMAP — Calc+ (Калькулятор цен и процентов)
 
-Текущая версия: **v2.6.5** (обновлено 01.01.2027) · Live: [thathouroff-create.github.io/price](https://thathouroff-create.github.io/price/)
+Текущая версия: **v2.6.6** (обновлено 01.01.2027) · Live: [thathouroff-create.github.io/price](https://thathouroff-create.github.io/price/)
 
 ## Статус релизов
 
@@ -17,7 +17,8 @@
 | v2.6.2 | ✅ Завершён | Мгновенный 60fps свайп с живым следованием за пальцем (`translate3d` + snap), работа из любой точки экрана (кроме открытого списка/скролла), быстрый порог (`32px` / флик `20px`), подавление случайного `click` и неблокирующий `switchTab()` (`scheduleSave()`) |
 | v2.6.3 | ✅ Завершён | Hotfix `.price-toolbar`: все 4 кнопки остаются на одной строке при переключении `#priceScaleBtn` с «За 1 кг» на «За 100 г» на экранах `360–375px` |
 | v2.6.4 | ✅ Завершён | Иконочные кнопки `#priceShareBtn`/`#priceShareLinkBtn` на `<= 460px` (`.price-tool-icon-btn`) для гарантированно однострочного `.price-toolbar` на `320–375px` (вкл. `lg`/`1.35x`) и индикатор версии `.app-version-tag` в футере |
-| **v2.6.5** | ✅ Завершён | Кастомный ARIA combobox единиц измерения (`.unit-dropdown`/`.unit-listbox`) вместо нативного `<select>`, `clip-path` + тонкий скроллбар для `.pct-op-listbox`/`.unit-listbox`, и ровное выравнивание подписей полей в `#panelPrice` |
+| v2.6.5 | ✅ Завершён | Кастомный ARIA combobox единиц измерения (`.unit-dropdown`/`.unit-listbox`) вместо нативного `<select>`, `clip-path` + тонкий скроллбар для `.pct-op-listbox`/`.unit-listbox`, и ровное выравнивание подписей полей в `#panelPrice` |
+| **v2.6.6** | ✅ Завершён | Полная видимость всех 5 единиц в `.unit-listbox` без скролла и автосинхронизация категории измерения (вес/объём/шт) по всему списку при смене типа единицы |
 
 ## Идеи на будущие релизы (Backlog)
 

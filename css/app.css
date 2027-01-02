@@ -902,6 +902,11 @@ body {
   color: var(--text-secondary);
 }
 
+.ui-svg {
+  flex-shrink: 0;
+  display: block;
+}
+
 .badge-best {
   background: var(--green-glow);
   color: var(--green-light);
@@ -913,6 +918,11 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+}
+
+.badge-best .ui-svg {
+  width: 12px;
+  height: 12px;
 }
 
 .badge-worse {
@@ -1219,10 +1229,17 @@ body {
 }
 
 .verdict-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   font-size: 0.875rem;
   font-weight: 700;
   color: var(--green-light);
   margin-bottom: 2px;
+}
+
+.verdict-title .ui-svg {
+  flex-shrink: 0;
 }
 
 .verdict-banner.warning .verdict-title {

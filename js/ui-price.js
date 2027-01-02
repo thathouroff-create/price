@@ -231,6 +231,29 @@
     document.body.removeChild(ta);
   }
 
+  function setBtnContent(btn, iconName, labelText, labelClass, iconSize) {
+    if (!btn) return;
+    btn.textContent = '';
+    if (root.AppUtils && typeof root.AppUtils.createIcon === 'function') {
+      btn.appendChild(root.AppUtils.createIcon(iconName, iconSize || 14));
+    }
+    var span = document.createElement('span');
+    if (labelClass) span.className = labelClass;
+    span.textContent = labelText;
+    btn.appendChild(span);
+  }
+
+  function setVerdictTitle(titleEl, iconName, text) {
+    if (!titleEl) return;
+    titleEl.textContent = '';
+    if (root.AppUtils && typeof root.AppUtils.createIcon === 'function') {
+      titleEl.appendChild(root.AppUtils.createIcon(iconName, 16));
+    }
+    var span = document.createElement('span');
+    span.textContent = text;
+    titleEl.appendChild(span);
+  }
+
   function createSvgIcon(elements) {
     var ns = 'http://www.w3.org/2000/svg';
     var svg = document.createElementNS(ns, 'svg');
@@ -971,12 +994,12 @@
     sortBtn.id = 'priceSortBtn';
     sortBtn.className = 'price-tool-btn' + (sortByBest ? ' active' : '');
     sortBtn.setAttribute('aria-pressed', sortByBest ? 'true' : 'false');
-    sortBtn.textContent = sortByBest ? '↕ Выгоднее сверху' : '↕ По порядку';
+    setBtnContent(sortBtn, 'sort', sortByBest ? 'Выгоднее сверху' : 'По порядку', '', 13);
     sortBtn.addEventListener('click', function() {
       sortByBest = !sortByBest;
       sortBtn.classList.toggle('active', sortByBest);
       sortBtn.setAttribute('aria-pressed', sortByBest ? 'true' : 'false');
-      sortBtn.textContent = sortByBest ? '↕ Выгоднее сверху' : '↕ По порядку';
+      setBtnContent(sortBtn, 'sort', sortByBest ? 'Выгоднее сверху' : 'По порядку', '', 13);
       triggerHaptic(10);
       applyCardSort(lastComparison);
     });
@@ -987,7 +1010,7 @@
     scaleBtn.id = 'priceScaleBtn';
     scaleBtn.className = 'price-tool-btn' + (stateRef.priceDisplayScale === 'per100' ? ' active' : '');
     scaleBtn.setAttribute('aria-pressed', stateRef.priceDisplayScale === 'per100' ? 'true' : 'false');
-    scaleBtn.textContent = '⚖️ За 1 кг';
+    setBtnContent(scaleBtn, 'scale', 'За 1 кг', '', 13);
     scaleBtn.addEventListener('click', function() {
       stateRef.priceDisplayScale = stateRef.priceDisplayScale === 'per100' ? 'base' : 'per100';
       triggerHaptic(10);
@@ -1002,15 +1025,7 @@
     shareBtn.className = 'price-tool-btn price-tool-icon-btn';
     shareBtn.setAttribute('aria-label', 'Поделиться сравнением цен');
     shareBtn.title = 'Поделиться сравнением цен';
-    var shareIcon = document.createElement('span');
-    shareIcon.className = 'tool-icon';
-    shareIcon.setAttribute('aria-hidden', 'true');
-    shareIcon.textContent = '📤';
-    var shareLabel = document.createElement('span');
-    shareLabel.className = 'price-tool-label';
-    shareLabel.textContent = 'Поделиться';
-    shareBtn.appendChild(shareIcon);
-    shareBtn.appendChild(shareLabel);
+    setBtnContent(shareBtn, 'share', 'Поделиться', 'price-tool-label', 14);
     shareBtn.addEventListener('click', shareComparison);
     toolbar.appendChild(shareBtn);
 
@@ -1020,15 +1035,7 @@
     shareLinkBtn.className = 'price-tool-btn price-tool-icon-btn';
     shareLinkBtn.setAttribute('aria-label', 'Скопировать ссылку на сравнение');
     shareLinkBtn.title = 'Скопировать ссылку на сравнение';
-    var shareLinkIcon = document.createElement('span');
-    shareLinkIcon.className = 'tool-icon';
-    shareLinkIcon.setAttribute('aria-hidden', 'true');
-    shareLinkIcon.textContent = '🔗';
-    var shareLinkLabel = document.createElement('span');
-    shareLinkLabel.className = 'price-tool-label';
-    shareLinkLabel.textContent = 'Ссылка';
-    shareLinkBtn.appendChild(shareLinkIcon);
-    shareLinkBtn.appendChild(shareLinkLabel);
+    setBtnContent(shareLinkBtn, 'link', 'Ссылка', 'price-tool-label', 14);
     shareLinkBtn.addEventListener('click', shareComparisonLink);
     toolbar.appendChild(shareLinkBtn);
 
@@ -1461,9 +1468,9 @@
     scaleBtn.classList.toggle('active', isPer100);
     scaleBtn.setAttribute('aria-pressed', isPer100 ? 'true' : 'false');
     if (unitType === 'weight') {
-      scaleBtn.textContent = isPer100 ? '⚖️ За 100 г' : '⚖️ За 1 кг';
+      setBtnContent(scaleBtn, 'scale', isPer100 ? 'За 100 г' : 'За 1 кг', '', 13);
     } else {
-      scaleBtn.textContent = isPer100 ? '⚖️ За 100 мл' : '⚖️ За 1 л';
+      setBtnContent(scaleBtn, 'scale', isPer100 ? 'За 100 мл' : 'За 1 л', '', 13);
     }
   }
 
@@ -1644,7 +1651,12 @@
           card.classList.add('best-deal');
           var bestBadge = document.createElement('span');
           bestBadge.className = 'badge-best';
-          bestBadge.textContent = '✓ Выгодно';
+          if (root.AppUtils && typeof root.AppUtils.createIcon === 'function') {
+            bestBadge.appendChild(root.AppUtils.createIcon('check', 12));
+          }
+          var bestTxt = document.createElement('span');
+          bestTxt.textContent = 'Выгодно';
+          bestBadge.appendChild(bestTxt);
           badgeBox.appendChild(bestBadge);
         } else if (!itemRes.isBest && !comparison.hasIncompatibleUnits) {
           if (itemRes.diffPercent !== null && itemRes.diffPercent > 0) {
@@ -1677,7 +1689,7 @@
 
       if (comparison.hasIncompatibleUnits) {
         banner.className = 'verdict-banner visible warning';
-        titleEl.textContent = '⚠️ Несовместимые единицы измерения';
+        setVerdictTitle(titleEl, 'alert', 'Несовместимые единицы измерения');
         descEl.textContent = 'Некоторые товары указаны в весе (кг/г), а другие — в объёме (л/мл) или штуках. Приведите единицы к одной категории для точного расчёта.';
       } else if (comparison.validCount > 1) {
         banner.className = 'verdict-banner visible';
@@ -1686,7 +1698,7 @@
           var tieScaled = firstTieRes
             ? getScaledDisplay(comparison.minUnitPrice, firstTieRes.unitType, firstTieRes.displayUnit)
             : { price: comparison.minUnitPrice, unit: '₽' };
-          titleEl.textContent = '🤝 Одинаково выгодно!';
+          setVerdictTitle(titleEl, 'equal', 'Одинаково выгодно!');
           descEl.textContent = 'Все заполненные товары имеют одинаковую удельную стоимость (' + window.CalcCore.formatNum(tieScaled.price, 2) + ' ' + tieScaled.unit + '). Выбирайте по вкусу!';
         } else if (comparison.bestDealIdxs.length > 1) {
           var tiedNames = comparison.bestDealIdxs.map(function(i) {
@@ -1695,13 +1707,13 @@
           }).join(', ');
           var firstBestRes = comparison.items[comparison.bestDealIdxs[0]];
           var bestTieScaled = getScaledDisplay(firstBestRes.unitPrice, firstBestRes.unitType, firstBestRes.displayUnit);
-          titleEl.textContent = '🏆 Одинаково выгодны: ' + tiedNames;
+          setVerdictTitle(titleEl, 'trophy', 'Одинаково выгодны: ' + tiedNames);
           descEl.textContent = 'Минимальная цена: ' + window.CalcCore.formatNum(bestTieScaled.price, 2) + ' ' + bestTieScaled.unit + '. Выбирайте любой из них!';
         } else if (comparison.bestDealIdxs.length > 0) {
           var bestIdx = comparison.bestDealIdxs[0];
           var bestProd = stateRef.products[bestIdx];
           var bestTitle = bestProd.name ? '«' + bestProd.name + '»' : 'Товар ' + (bestIdx + 1);
-          titleEl.textContent = '🏆 ' + bestTitle + ' — самый выгодный выбор';
+          setVerdictTitle(titleEl, 'trophy', bestTitle + ' — самый выгодный выбор');
 
           var bestRes = comparison.items[bestIdx];
           var bestScaled = getScaledDisplay(bestRes.unitPrice, bestRes.unitType, bestRes.displayUnit);

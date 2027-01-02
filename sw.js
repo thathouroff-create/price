@@ -4,7 +4,7 @@
  * destination-aware offline fallbacks, canonical cache keys, and SKIP_WAITING update lifecycle.
  */
 
-const APP_VERSION = '2.6.6';
+const APP_VERSION = '2.7.0';
 const CACHE_PREFIX = 'price-v';
 const CACHE_NAME = CACHE_PREFIX + APP_VERSION;
 

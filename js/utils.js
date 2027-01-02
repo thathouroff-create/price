@@ -1,5 +1,5 @@
 /**
- * Shared Browser Utilities for Calc+ v2.7.0
+ * Shared Browser Utilities for Calc+ v2.7.1
  * Haptics, toast notifications, clipboard/Web Share helpers, SVG icon factory, and URL-safe Base64 codec.
  */
 (function(root) {
@@ -225,11 +225,6 @@
       { tag: 'line', attrs: { x1: '8', y1: '10', x2: '16', y2: '10' } },
       { tag: 'line', attrs: { x1: '8', y1: '14', x2: '16', y2: '14' } }
     ],
-    handshake: [
-      { tag: 'circle', attrs: { cx: '12', cy: '12', r: '9' } },
-      { tag: 'line', attrs: { x1: '8', y1: '10', x2: '16', y2: '10' } },
-      { tag: 'line', attrs: { x1: '8', y1: '14', x2: '16', y2: '14' } }
-    ],
     alert: [
       { tag: 'path', attrs: { d: 'm21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z' } },
       { tag: 'line', attrs: { x1: '12', y1: '9', x2: '12', y2: '13' } },
@@ -237,10 +232,6 @@
     ],
     check: [
       { tag: 'polyline', attrs: { points: '20 6 9 17 4 12' } }
-    ],
-    close: [
-      { tag: 'line', attrs: { x1: '18', y1: '6', x2: '6', y2: '18' } },
-      { tag: 'line', attrs: { x1: '6', y1: '6', x2: '18', y2: '18' } }
     ]
   };
 

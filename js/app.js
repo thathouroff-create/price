@@ -1,5 +1,5 @@
 /**
- * Master Application Coordinator (Calc+ v2.6.0)
+ * Master Application Coordinator (Calc+ v2.7.1)
  * Tab navigation, strict swipe gestures, keyboard accessibility, theme & font scale management,
  * debounced storage persistence + pagehide flush, cross-tab sync, share-link import,
  * single-CTA PWA install prompt, and non-blocking Service Worker update banner.
@@ -129,17 +129,7 @@
   function triggerHaptic(pattern) {
     if (window.AppUtils && typeof window.AppUtils.triggerHaptic === 'function') {
       window.AppUtils.triggerHaptic(pattern);
-      return;
     }
-    try {
-      if (typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') {
-        return;
-      }
-      if (navigator.userActivation && !navigator.userActivation.hasBeenActive) {
-        return;
-      }
-      navigator.vibrate(pattern);
-    } catch (e) {}
   }
 
   function cancelActiveSnap(commitPending) {
@@ -163,8 +153,10 @@
     if (e.key === 'price.v2.state' && e.newValue) {
       clearTimeout(saveDebounceTimer);
       cancelActiveSnap(false);
+      var localTab = state && state.tab ? state.tab : 'price';
       var nextState = window.StorageManager.loadState();
       state = nextState;
+      state.tab = localTab;
       applyTheme(state.theme);
       applyFontScale(state.fontScale);
       if (window.UiPrice && typeof window.UiPrice.updateState === 'function') {
@@ -173,7 +165,6 @@
       if (window.UiPercent && typeof window.UiPercent.updateState === 'function') {
         window.UiPercent.updateState(state);
       }
-      switchTab(state.tab || 'price', null, true);
     } else if (e.key === 'price.v2.history') {
       if (window.UiPercent && typeof window.UiPercent.refreshHistory === 'function') {
         window.UiPercent.refreshHistory();
@@ -250,14 +241,25 @@
     var axisLocked = null;
     var currentDragPx = 0;
     var suppressClickUntil = 0;
+    var viewport = document.getElementById('panelsViewport');
+    var track = document.getElementById('panelsTrack');
+
+    function getSwipeContainers() {
+      if (!viewport || !viewport.isConnected) {
+        viewport = document.getElementById('panelsViewport');
+      }
+      if (!track || !track.isConnected) {
+        track = document.getElementById('panelsTrack');
+      }
+      return viewport && track;
+    }
 
     function resetSwipeVisuals() {
       if (swipeRafId && typeof cancelAnimationFrame === 'function') {
         cancelAnimationFrame(swipeRafId);
         swipeRafId = 0;
       }
-      var viewport = document.getElementById('panelsViewport');
-      var track = document.getElementById('panelsTrack');
+      getSwipeContainers();
       if (viewport) viewport.classList.remove('is-swiping');
       if (track) {
         track.classList.remove('is-snapping');
@@ -318,14 +320,15 @@
           return;
         } else if (Math.abs(dx) >= 8 && Math.abs(dx) > Math.abs(dy) * 1.2) {
           axisLocked = 'x';
+          if (window.UiPrice && typeof window.UiPrice.closeDropdowns === 'function') {
+            window.UiPrice.closeDropdowns();
+          }
         } else {
           return;
         }
       }
 
-      var viewport = document.getElementById('panelsViewport');
-      var track = document.getElementById('panelsTrack');
-      if (!viewport || !track) return;
+      if (!getSwipeContainers()) return;
 
       var panelWidth = viewport.clientWidth || 375;
       var basePx = state.tab === 'percent' ? -panelWidth : 0;
@@ -392,9 +395,7 @@
         document.activeElement.blur();
       }
 
-      var viewport = document.getElementById('panelsViewport');
-      var track = document.getElementById('panelsTrack');
-      if (viewport && track && viewport.classList.contains('is-swiping')) {
+      if (getSwipeContainers() && viewport.classList.contains('is-swiping')) {
         if (swipeRafId && typeof cancelAnimationFrame === 'function') {
           cancelAnimationFrame(swipeRafId);
           swipeRafId = 0;
@@ -552,6 +553,9 @@
 
   function switchTab(tabKey, direction, skipSave, skipAnim) {
     cancelActiveSnap(false);
+    if (window.UiPrice && typeof window.UiPrice.closeDropdowns === 'function') {
+      window.UiPrice.closeDropdowns();
+    }
     if (tabKey !== 'price' && tabKey !== 'percent') tabKey = 'price';
     var prevTab = state.tab;
     state.tab = tabKey;
@@ -693,6 +697,7 @@
       return (p.price && String(p.price).trim() !== '') || (p.qty && String(p.qty).trim() !== '') || (p.name && String(p.name).trim() !== '');
     });
 
+    var hitListLimit = false;
     if (activeHasData && state.priceLists.length < 5) {
       var nextNum = state.priceLists.length + 1;
       var baseTs = Date.now();
@@ -711,6 +716,7 @@
       state.priceLists.push(newList);
       state.activeListId = newId;
     } else {
+      hitListLimit = activeHasData && state.priceLists.length >= 5;
       if (sharedName) activeList.name = sharedName;
       activeList.targetQty = targetQty;
       activeList.products = validItems;
@@ -725,7 +731,11 @@
       window.UiPrice.updateState(state);
     }
 
-    showInfoToast('Загружено сравнение (' + importedCount + ' поз.)');
+    if (hitListLimit) {
+      showInfoToast('Лимит 5 списков — сравнение загружено в «' + activeList.name + '»');
+    } else {
+      showInfoToast('Загружено сравнение (' + importedCount + ' поз.)');
+    }
     return true;
   }
 

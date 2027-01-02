@@ -562,12 +562,13 @@
         // 2. #priceScaleBtn (₽/кг <-> ₽/100 г and hidden for шт)
         var scaleBtn = document.getElementById('priceScaleBtn');
         assert('priceScaleBtn exists and visible for weight', !!scaleBtn && !scaleBtn.hidden && !scaleBtn.classList.contains('is-hidden'));
+        assert('v2.7.0 AC-1: #priceScaleBtn renders svg.ui-svg icon', !!scaleBtn.querySelector('svg.ui-svg'));
         scaleBtn.click();
-        assertEq('priceScaleBtn toggles to За 100 г', scaleBtn.textContent, '⚖️ За 100 г');
+        assertEq('priceScaleBtn toggles to За 100 г', scaleBtn.textContent.trim(), 'За 100 г');
         assertEq('Card 1 unit tag becomes ₽/100 г', cards[0].querySelector('.price-unit-tag').textContent, '₽/100 г');
         assertEq('Card 1 scaled price 100/10 = 10', normSpaces(cards[0].querySelector('.price-num').textContent), '10');
         scaleBtn.click();
-        assertEq('priceScaleBtn toggles back to За 1 кг', scaleBtn.textContent, '⚖️ За 1 кг');
+        assertEq('priceScaleBtn toggles back to За 1 кг', scaleBtn.textContent.trim(), 'За 1 кг');
 
         // 3. 3+ items target savings vs 2nd place
         window.UiPrice.addProduct();
@@ -873,7 +874,33 @@
         assertEq('v2.6.6 AC-2: priceDisplayScale was reset to base (aria-pressed=false)',
           scaleBtn266.getAttribute('aria-pressed'), 'false');
         assertEq('v2.6.6 AC-2: scaleBtn label restored to За 1 кг (base)',
-          scaleBtn266.textContent, '⚖️ За 1 кг');
+          scaleBtn266.textContent.trim(), 'За 1 кг');
+
+        /* ==================================================================
+         * I. v2.7.0 AC-1 & AC-2: Unified Vector SVG Icons (svg.ui-svg)
+         * ================================================================== */
+        var svgButtonIds = [
+          'themeToggleBtn',
+          'priceSortBtn',
+          'priceScaleBtn',
+          'priceShareBtn',
+          'priceShareLinkBtn',
+          'pctSwapBtn',
+          'pctCopyBtn',
+          'pctUseResultBtn',
+          'pctShareBtn'
+        ];
+        svgButtonIds.forEach(function(btnId) {
+          var btnEl = document.getElementById(btnId);
+          var svgEl = btnEl ? btnEl.querySelector('svg.ui-svg') : null;
+          assert('v2.7.0 AC-1: #' + btnId + ' contains svg.ui-svg', !!svgEl);
+          assert('v2.7.0 AC-2: #' + btnId + ' svg.ui-svg has aria-hidden="true", fill="none", stroke="currentColor"',
+            !!svgEl &&
+            svgEl.getAttribute('aria-hidden') === 'true' &&
+            svgEl.getAttribute('fill') === 'none' &&
+            svgEl.getAttribute('stroke') === 'currentColor',
+            svgEl ? ('aria=' + svgEl.getAttribute('aria-hidden') + ',fill=' + svgEl.getAttribute('fill') + ',stroke=' + svgEl.getAttribute('stroke')) : 'missing');
+        });
 
       } finally {
         // Flush debounced save timer via pagehide, then prevent navigation pagehide from overwriting restored localStorage

@@ -109,6 +109,19 @@
     renderHistory();
   };
 
+  function setPctBtnContent(btn, iconName, labelText, iconSize) {
+    if (!btn) return;
+    btn.textContent = '';
+    if (root.AppUtils && typeof root.AppUtils.createIcon === 'function') {
+      btn.appendChild(root.AppUtils.createIcon(iconName, iconSize || 14));
+    }
+    if (labelText) {
+      var span = document.createElement('span');
+      span.textContent = labelText;
+      btn.appendChild(span);
+    }
+  }
+
   function triggerHaptic(pattern) {
     if (root.AppUtils && typeof root.AppUtils.triggerHaptic === 'function') {
       root.AppUtils.triggerHaptic(pattern);
@@ -558,7 +571,7 @@
     swapBtn.className = 'swap-btn';
     swapBtn.title = 'Поменять местами';
     swapBtn.setAttribute('aria-label', 'Поменять местами значения');
-    swapBtn.textContent = '⇄';
+    setPctBtnContent(swapBtn, 'swap', '', 15);
     swapBtn.addEventListener('click', function() {
       if (stateRef.percent.op === '9') return;
       clearTimeout(debounceTimer);
@@ -966,7 +979,7 @@
     copyBtn.type = 'button';
     copyBtn.id = 'pctCopyBtn';
     copyBtn.className = 'copy-result-btn';
-    copyBtn.textContent = '📋 Скопировать';
+    setPctBtnContent(copyBtn, 'copy', 'Скопировать', 14);
     copyBtn.addEventListener('click', copyResult);
     resActions.appendChild(copyBtn);
 
@@ -975,7 +988,7 @@
     useResultBtn.id = 'pctUseResultBtn';
     useResultBtn.className = 'copy-result-btn';
     useResultBtn.setAttribute('aria-label', 'Подставить результат в первое поле');
-    useResultBtn.textContent = '↪ В поле 1';
+    setPctBtnContent(useResultBtn, 'chain', 'В поле 1', 14);
     useResultBtn.addEventListener('click', useResultInInput1);
     resActions.appendChild(useResultBtn);
 
@@ -984,7 +997,7 @@
     shareBtn.id = 'pctShareBtn';
     shareBtn.className = 'copy-result-btn';
     shareBtn.setAttribute('aria-label', 'Поделиться расчётом');
-    shareBtn.textContent = '📤 Поделиться';
+    setPctBtnContent(shareBtn, 'share', 'Поделиться', 14);
     shareBtn.addEventListener('click', shareResult);
     resActions.appendChild(shareBtn);
 

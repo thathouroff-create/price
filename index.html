@@ -32,7 +32,12 @@
             </div>
             <div class="pwa-install-actions">
                 <button type="button" id="pwaInstallConfirm" class="pwa-confirm-btn">Установить</button>
-                <button type="button" id="pwaInstallDismiss" class="pwa-dismiss-btn" aria-label="Закрыть">✕</button>
+                <button type="button" id="pwaInstallDismiss" class="pwa-dismiss-btn" aria-label="Закрыть">
+                    <svg class="ui-svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="18" y1="6" x2="6" y2="18"/>
+                        <line x1="6" y1="6" x2="18" y2="18"/>
+                    </svg>
+                </button>
             </div>
         </aside>
 
@@ -62,7 +67,10 @@
                 </button>
                 <button type="button" id="fontScaleBtn" class="theme-btn font-scale-btn" aria-label="Размер шрифта">А</button>
                 <button type="button" id="themeToggleBtn" class="theme-btn" aria-label="Сменить тему оформления">
-                    🌙 Тёмная
+                    <svg class="ui-svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+                    </svg>
+                    <span>Тёмная</span>
                 </button>
             </div>
         </header>
@@ -99,7 +107,7 @@
             </div>
         </main>
 
-        <footer class="app-version-tag" aria-label="Версия приложения">Calc+ v2.6.6</footer>
+        <footer class="app-version-tag" aria-label="Версия приложения">Calc+ v2.7.0</footer>
     </div>
 
     <!-- Global Toast Notification -->

@@ -496,7 +496,7 @@
     if (isIos && !isStandalone) {
       if (installBanner) {
         var desc = installBanner.querySelector('.pwa-install-desc');
-        if (desc) desc.textContent = 'Нажмите «Поделиться» ⎋ и «На экран Домой» ➕';
+        if (desc) desc.textContent = 'Нажмите «Поделиться» и «На экран Домой»';
       }
       showSingleInstallCta();
     }
@@ -520,7 +520,7 @@
           }
         } catch (err) {}
       } else if (isIos) {
-        showInfoToast('Safari: «Поделиться» (⎋) → «На экран „Домой“» ➕');
+        showInfoToast('Safari: «Поделиться» → «На экран „Домой“»');
       } else {
         showInfoToast('Меню браузера (⋮) → «Установить приложение»');
       }
@@ -813,9 +813,20 @@
     }
   }
 
+  function renderThemeToggleButton(iconName, labelText) {
+    var themeBtn = document.getElementById('themeToggleBtn');
+    if (!themeBtn) return;
+    themeBtn.textContent = '';
+    if (window.AppUtils && typeof window.AppUtils.createIcon === 'function') {
+      themeBtn.appendChild(window.AppUtils.createIcon(iconName, 14));
+    }
+    var span = document.createElement('span');
+    span.textContent = labelText;
+    themeBtn.appendChild(span);
+  }
+
   function applyTheme(theme) {
     var rootEl = document.documentElement;
-    var themeBtn = document.getElementById('themeToggleBtn');
     var themeMeta = document.querySelector('meta[name="theme-color"]');
     var resolvedTheme = theme;
 
@@ -823,14 +834,12 @@
       var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
       resolvedTheme = prefersDark ? 'dark' : 'light';
       rootEl.setAttribute('data-theme', resolvedTheme);
-      if (themeBtn) themeBtn.textContent = '🌓 Авто';
+      renderThemeToggleButton('contrast', 'Авто');
     } else {
       rootEl.setAttribute('data-theme', theme);
-      if (themeBtn) {
-        if (theme === 'dark') themeBtn.textContent = '🌙 Тёмная';
-        else if (theme === 'light') themeBtn.textContent = '☀️ Светлая';
-        else if (theme === 'indigo') themeBtn.textContent = '🔮 Индиго';
-      }
+      if (theme === 'dark') renderThemeToggleButton('moon', 'Тёмная');
+      else if (theme === 'light') renderThemeToggleButton('sun', 'Светлая');
+      else if (theme === 'indigo') renderThemeToggleButton('sparkles', 'Индиго');
     }
 
     if (themeMeta && THEME_COLORS[resolvedTheme]) {

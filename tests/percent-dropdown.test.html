@@ -902,6 +902,102 @@
             svgEl ? ('aria=' + svgEl.getAttribute('aria-hidden') + ',fill=' + svgEl.getAttribute('fill') + ',stroke=' + svgEl.getAttribute('stroke')) : 'missing');
         });
 
+        /* ==================================================================
+         * J. v2.7.1 BUG-01, BUG-03, BUG-05 Regression Checks
+         * ================================================================== */
+        // BUG-01: CalcCore.parseSmartInput exported & updatePromoWarning triggers on "150%", "-5%", "250 ₽"
+        assert('v2.7.1 BUG-01: CalcCore.parseSmartInput is exported', typeof window.CalcCore.parseSmartInput === 'function');
+        tabPrice.click();
+        var b01Card = document.querySelector('#productsListContainer .product-card');
+        var b01Price = b01Card.querySelector('.input-price');
+        var b01PromoSel = b01Card.querySelector('.select-promo');
+        var b01PromoVal = b01Card.querySelector('.input-promo-val');
+        var b01PromoWarn = b01Card.querySelector('.promo-warning-hint');
+        setInputVal(b01Price, '100');
+
+        b01PromoSel.value = 'percent';
+        b01PromoSel.dispatchEvent(new Event('change', { bubbles: true }));
+        setInputVal(b01PromoVal, '150%');
+        assert('v2.7.1 BUG-01: promo warning triggers for "150%"',
+          !b01PromoWarn.classList.contains('is-hidden') && b01PromoWarn.textContent.indexOf('100%') !== -1,
+          b01PromoWarn.textContent);
+
+        setInputVal(b01PromoVal, '-5%');
+        assert('v2.7.1 BUG-01: promo warning triggers for "-5%"',
+          !b01PromoWarn.classList.contains('is-hidden') && b01PromoWarn.textContent.length > 0,
+          b01PromoWarn.textContent);
+
+        b01PromoSel.value = 'card';
+        b01PromoSel.dispatchEvent(new Event('change', { bubbles: true }));
+        setInputVal(b01PromoVal, '250 ₽');
+        assert('v2.7.1 BUG-01: promo warning triggers for "250 ₽" (> 100 ₽)',
+          !b01PromoWarn.classList.contains('is-hidden') && b01PromoWarn.textContent.indexOf('выше обычной цены') !== -1,
+          b01PromoWarn.textContent);
+
+        b01PromoSel.value = 'none';
+        b01PromoSel.dispatchEvent(new Event('change', { bubbles: true }));
+
+        // BUG-03: targetUnitKey resets cleanly when switching and removing lists
+        var addListBtn271 = document.getElementById('priceListAddBtn');
+        if (!addListBtn271) {
+          var delBtns271 = document.querySelectorAll('#priceListsBar .price-list-del');
+          if (delBtns271.length > 1) delBtns271[delBtns271.length - 1].click();
+          addListBtn271 = document.getElementById('priceListAddBtn');
+        }
+        assert('v2.7.1 BUG-03 setup: #priceListAddBtn available', !!addListBtn271);
+        addListBtn271.click();
+        // New list defaults to kg -> switch it to 'l'
+        var newListCard = document.querySelector('#productsListContainer .product-card');
+        var newListTrig = newListCard.querySelector('.unit-trigger');
+        var newListLb = newListCard.querySelector('.unit-listbox');
+        newListTrig.click();
+        newListLb.querySelector('.unit-option[data-unit="l"]').click();
+        var tUnit271 = document.getElementById('priceTargetUnit');
+        var tLbl271 = tUnit271.closest('.unit-dropdown').querySelector('.unit-trigger-label');
+        assertEq('v2.7.1 BUG-03 setup: new list sets #priceTargetUnit to l', tUnit271.value, 'l');
+
+        // Switch back to list-1 (which uses kg) -> targetUnitKey must reset to kg
+        var list1Btn = document.querySelector('#priceListsBar .price-list-btn[data-list-id="list-1"]');
+        assert('v2.7.1 BUG-03 setup: list-1 button exists', !!list1Btn);
+        list1Btn.click();
+        tUnit271 = document.getElementById('priceTargetUnit');
+        tLbl271 = tUnit271.closest('.unit-dropdown').querySelector('.unit-trigger-label');
+        assertEq('v2.7.1 BUG-03: switching to kg list resets #priceTargetUnit to kg', tUnit271.value, 'kg');
+        assertEq('v2.7.1 BUG-03: switching to kg list syncs target trigger label to кг', tLbl271.textContent, 'кг');
+
+        // Switch back to the 'l' list (last chip), then delete it -> targetUnitKey must reset to remaining list's unit (kg)
+        var listBtnsAll = document.querySelectorAll('#priceListsBar .price-list-btn');
+        listBtnsAll[listBtnsAll.length - 1].click();
+        assertEq('v2.7.1 BUG-03: switching back to l list sets #priceTargetUnit to l',
+          document.getElementById('priceTargetUnit').value, 'l');
+        var listDelsAll = document.querySelectorAll('#priceListsBar .price-list-del');
+        listDelsAll[listDelsAll.length - 1].click();
+        tUnit271 = document.getElementById('priceTargetUnit');
+        tLbl271 = tUnit271.closest('.unit-dropdown').querySelector('.unit-trigger-label');
+        assertEq('v2.7.1 BUG-03: removing active l list resets #priceTargetUnit to kg', tUnit271.value, 'kg');
+        assertEq('v2.7.1 BUG-03: removing active l list syncs target trigger label to кг', tLbl271.textContent, 'кг');
+
+        // BUG-05: Op 12 #pctUseResultBtn toast mentions "экономия" for savings and "переплата" for overpayment
+        tabPercent.click();
+        opSelect.value = '12';
+        opSelect.dispatchEvent(new Event('change'));
+        var toastTextEl = document.querySelector('#globalToast .toast-text');
+        setInputVal(in1, '200');
+        setInputVal(in2, '150');
+        window.UiPercent.calculate(true);
+        document.getElementById('pctUseResultBtn').click();
+        assert('v2.7.1 BUG-05: Op 12 positive saving toast mentions экономия',
+          toastTextEl && toastTextEl.textContent.toLowerCase().indexOf('экономия') !== -1,
+          toastTextEl ? toastTextEl.textContent : 'missing');
+
+        setInputVal(in1, '150');
+        setInputVal(in2, '200');
+        window.UiPercent.calculate(true);
+        document.getElementById('pctUseResultBtn').click();
+        assert('v2.7.1 BUG-05: Op 12 negative saving toast mentions переплата',
+          toastTextEl && toastTextEl.textContent.toLowerCase().indexOf('переплата') !== -1,
+          toastTextEl ? toastTextEl.textContent : 'missing');
+
       } finally {
         // Flush debounced save timer via pagehide, then prevent navigation pagehide from overwriting restored localStorage
         try { window.dispatchEvent(new Event('pagehide')); } catch (e) {}

@@ -1,6 +1,6 @@
 # ROADMAP — Calc+ (Калькулятор цен и процентов)
 
-Текущая версия: **v2.7.0** (обновлено 02.01.2027) · Live: [thathouroff-create.github.io/price](https://thathouroff-create.github.io/price/)
+Текущая версия: **v2.7.1** (обновлено 02.01.2027) · Live: [thathouroff-create.github.io/price](https://thathouroff-create.github.io/price/)
 
 ## Статус релизов
 
@@ -19,7 +19,8 @@
 | v2.6.4 | ✅ Завершён | Иконочные кнопки `#priceShareBtn`/`#priceShareLinkBtn` на `<= 460px` (`.price-tool-icon-btn`) для гарантированно однострочного `.price-toolbar` на `320–375px` (вкл. `lg`/`1.35x`) и индикатор версии `.app-version-tag` в футере |
 | v2.6.5 | ✅ Завершён | Кастомный ARIA combobox единиц измерения (`.unit-dropdown`/`.unit-listbox`) вместо нативного `<select>`, `clip-path` + тонкий скроллбар для `.pct-op-listbox`/`.unit-listbox`, и ровное выравнивание подписей полей в `#panelPrice` |
 | v2.6.6 | ✅ Завершён | Полная видимость всех 5 единиц в `.unit-listbox` без скролла и автосинхронизация категории измерения (вес/объём/шт) по всему списку при смене типа единицы |
-| **v2.7.0** | ✅ Завершён | Замена всех UI-эмодзи на единую библиотеку векторных SVG-иконок (`AppUtils.createIcon`, `stroke="currentColor"`, `createElementNS`, 0 `innerHTML`) в шапке, темах, тулбаре цен, вердикте, бейдже «Выгодно» и действиях процентов |
+| v2.7.0 | ✅ Завершён | Замена всех UI-эмодзи на единую библиотеку векторных SVG-иконок (`AppUtils.createIcon`, `stroke="currentColor"`, `createElementNS`, 0 `innerHTML`) в шапке, темах, тулбаре цен, вердикте, бейдже «Выгодно» и действиях процентов |
+| **v2.7.1** | ✅ Завершён | Закрытие находок холодного аудита: `CalcCore.parseSmartInput` в промо-подсказках, сброс `targetUnitKey`/аккордеонов при смене/удалении списка, явный тост лимита 5 списков, защита локальной вкладки в `handleStorageSync`, автозакрытие `.unit-listbox` при свайпе/смене вкладки, тост `Op 12` для «В поле 1», удаление мёртвого JS/CSS и кеширование DOM-операций |
 
 ## Идеи на будущие релизы (Backlog)
 

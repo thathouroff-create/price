@@ -1,5 +1,5 @@
 /**
- * Price Calculator UI Controller (Calc+ v2.6.0)
+ * Price Calculator UI Controller (Calc+ v2.7.1)
  * Zero-innerHTML interpolation, targeted DOM updates preserving focus & accordions,
  * multi-list bar (#priceListsBar, up to 5 lists), base/per100 scale (#priceScaleBtn),
  * sort by best deal, target volume savings (with vs-2nd-place), quick qty presets,
@@ -17,7 +17,7 @@
   var sortByBest = false;
   var targetUnitKey = '';
   var lastComparison = null;
-  var localToastTimer = null;
+  var lastScaleBtnKey = '';
   var openPackIds = {};
   var openPromoIds = {};
   var globalListenersBound = false;
@@ -155,80 +155,26 @@
     UiPrice.render();
   };
 
+  UiPrice.closeDropdowns = function() {
+    closeAllUnitDropdowns(null);
+  };
+
   function triggerHaptic(pattern) {
     if (root.AppUtils && typeof root.AppUtils.triggerHaptic === 'function') {
       root.AppUtils.triggerHaptic(pattern);
-      return;
-    }
-    if (root.App && typeof root.App.triggerHaptic === 'function') {
-      root.App.triggerHaptic(pattern);
-      return;
-    }
-    if (typeof navigator !== 'undefined' && navigator.vibrate) {
-      try { navigator.vibrate(pattern); } catch (e) {}
     }
   }
 
   function showToast(msg) {
     if (root.AppUtils && typeof root.AppUtils.showToast === 'function') {
       root.AppUtils.showToast(msg);
-      return;
     }
-    if (root.App && typeof root.App.showToast === 'function') {
-      root.App.showToast(msg);
-      return;
-    }
-    var toast = document.getElementById('globalToast');
-    if (!toast) return;
-    var toastText = toast.querySelector('.toast-text');
-    var actionEl = toast.querySelector('.toast-action-btn');
-    if (toastText) toastText.textContent = msg;
-    if (actionEl) actionEl.classList.add('is-hidden');
-    toast.classList.add('show');
-    clearTimeout(localToastTimer);
-    localToastTimer = setTimeout(function() {
-      toast.classList.remove('show');
-    }, 2500);
   }
 
   function shareOrCopy(title, text, fallbackMsg) {
     if (root.AppUtils && typeof root.AppUtils.shareOrCopy === 'function') {
       root.AppUtils.shareOrCopy(title, text, fallbackMsg);
-      return;
     }
-    if (typeof navigator !== 'undefined' && navigator.share) {
-      navigator.share({ title: title, text: text }).catch(function(err) {
-        if (err && err.name === 'AbortError') return;
-        fallbackCopyText(text, fallbackMsg);
-      });
-    } else {
-      fallbackCopyText(text, fallbackMsg);
-    }
-  }
-
-  function fallbackCopyText(text, msg) {
-    if (typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(function() {
-        showToast(msg);
-      }).catch(function() {
-        execCopyTextarea(text, msg);
-      });
-    } else {
-      execCopyTextarea(text, msg);
-    }
-  }
-
-  function execCopyTextarea(text, msg) {
-    var ta = document.createElement('textarea');
-    ta.value = text;
-    ta.className = 'sr-copy-buffer';
-    document.body.appendChild(ta);
-    ta.select();
-    try {
-      document.execCommand('copy');
-      showToast(msg);
-    } catch (e) {}
-    document.body.removeChild(ta);
   }
 
   function setBtnContent(btn, iconName, labelText, labelClass, iconSize) {
@@ -793,6 +739,7 @@
     stateRef.activeListId = targetList.id;
     stateRef.products = targetList.products;
     stateRef.priceTargetQty = targetList.targetQty || '';
+    targetUnitKey = (targetList.products && targetList.products[0] && targetList.products[0].unit) || 'kg';
     triggerHaptic(10);
     notifyChange();
     UiPrice.render();
@@ -837,12 +784,22 @@
   function removeList(listId) {
     ensurePriceState();
     if (stateRef.priceLists.length <= 1) return;
+    var removedList = stateRef.priceLists.find(function(l) { return l.id === listId; });
+    if (removedList && Array.isArray(removedList.products)) {
+      removedList.products.forEach(function(p) {
+        if (p && p.id !== undefined) {
+          delete openPackIds[p.id];
+          delete openPromoIds[p.id];
+        }
+      });
+    }
     stateRef.priceLists = stateRef.priceLists.filter(function(l) { return l.id !== listId; });
     if (stateRef.activeListId === listId) {
       var nextList = stateRef.priceLists[0];
       stateRef.activeListId = nextList.id;
       stateRef.products = nextList.products;
       stateRef.priceTargetQty = nextList.targetQty || '';
+      targetUnitKey = (nextList.products && nextList.products[0] && nextList.products[0].unit) || 'kg';
     }
     triggerHaptic([15, 30, 15]);
     notifyChange();
@@ -924,6 +881,7 @@
   UiPrice.render = function() {
     if (!container) return;
     ensurePriceState();
+    lastScaleBtnKey = '';
     container.textContent = '';
 
     // Verdict Banner
@@ -1361,31 +1319,25 @@
     return card;
   }
 
-  function parseNumericOrExpr(val) {
-    if (!window.CalcCore) return NaN;
-    var n = window.CalcCore.parseNum(val);
-    if (!isNaN(n)) return n;
-    if (typeof window.CalcCore.evalSimpleExpr === 'function') {
-      return window.CalcCore.evalSimpleExpr(val);
-    }
-    return NaN;
-  }
-
   function updatePromoWarning(card, prod) {
     var warnEl = card.querySelector('.promo-warning-hint');
     if (!warnEl || !window.CalcCore) return;
 
+    var parseInput = typeof window.CalcCore.parseSmartInput === 'function'
+      ? window.CalcCore.parseSmartInput
+      : window.CalcCore.parseNum;
+
     var msg = '';
     if (prod.promoType === 'percent' && prod.promoVal !== '') {
-      var disc = parseNumericOrExpr(prod.promoVal);
+      var disc = parseInput(prod.promoVal);
       if (!isNaN(disc) && disc > 100) {
         msg = 'Скидка больше 100% — цена приравнена к 0 ₽';
       } else if (!isNaN(disc) && disc < 0) {
         msg = 'Отрицательная скидка не применяется';
       }
     } else if (prod.promoType === 'card' && prod.promoVal !== '') {
-      var cardP = parseNumericOrExpr(prod.promoVal);
-      var baseP = prod.price !== '' ? parseNumericOrExpr(prod.price) : NaN;
+      var cardP = parseInput(prod.promoVal);
+      var baseP = prod.price !== '' ? parseInput(prod.price) : NaN;
       if (!isNaN(cardP) && cardP <= 0) {
         msg = 'Цена по карте должна быть больше 0 ₽';
       } else if (!isNaN(baseP) && !isNaN(cardP) && baseP > 0 && cardP > baseP) {
@@ -1457,14 +1409,20 @@
     }
 
     if (unitType !== 'weight' && unitType !== 'volume') {
+      if (lastScaleBtnKey === 'hidden') return;
+      lastScaleBtnKey = 'hidden';
       scaleBtn.classList.add('is-hidden');
       scaleBtn.hidden = true;
       return;
     }
 
+    var isPer100 = stateRef.priceDisplayScale === 'per100';
+    var nextScaleKey = unitType + ':' + (isPer100 ? 'per100' : 'base');
+    if (nextScaleKey === lastScaleBtnKey) return;
+    lastScaleBtnKey = nextScaleKey;
+
     scaleBtn.hidden = false;
     scaleBtn.classList.remove('is-hidden');
-    var isPer100 = stateRef.priceDisplayScale === 'per100';
     scaleBtn.classList.toggle('active', isPer100);
     scaleBtn.setAttribute('aria-pressed', isPer100 ? 'true' : 'false');
     if (unitType === 'weight') {

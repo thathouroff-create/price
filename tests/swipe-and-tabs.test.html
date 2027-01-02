@@ -597,7 +597,30 @@
               panelsTrack.style.transform === '' &&
               panelPercent.classList.contains('active'));
 
-            /* 5. Cross-tab StorageEvent cancels pending saveDebounceTimer */
+            /* 4b. BUG-06: Open .unit-listbox closes on switchTab() and on horizontal swipe */
+            tabPrice.click();
+            var bug06Card = document.querySelector('#panelPrice .product-card');
+            var bug06Trigger = bug06Card && bug06Card.querySelector('.unit-trigger');
+            var bug06Listbox = bug06Card && bug06Card.querySelector('.unit-listbox');
+            assert('BUG-06 setup: .unit-trigger and .unit-listbox exist', !!bug06Trigger && !!bug06Listbox);
+            bug06Trigger.click();
+            assert('BUG-06 setup: .unit-listbox is open before switchTab',
+              !bug06Listbox.hidden && !bug06Listbox.classList.contains('is-hidden') && bug06Card.classList.contains('dropdown-open'));
+            tabPercent.click();
+            assert('BUG-06: switchTab() closes open .unit-listbox and removes .dropdown-open',
+              bug06Listbox.hidden && bug06Listbox.classList.contains('is-hidden') && !bug06Card.classList.contains('dropdown-open'));
+
+            tabPrice.click();
+            bug06Trigger.click();
+            assert('BUG-06 setup: .unit-listbox is open before horizontal swipe',
+              !bug06Listbox.hidden && !bug06Listbox.classList.contains('is-hidden'));
+            panelsViewport.dispatchEvent(createTouchEvent('touchstart', panelsViewport, 260, 100));
+            panelsViewport.dispatchEvent(createTouchEvent('touchmove', panelsViewport, 200, 100));
+            assert('BUG-06: horizontal swipe closes open .unit-listbox and removes .dropdown-open',
+              bug06Listbox.hidden && bug06Listbox.classList.contains('is-hidden') && !bug06Card.classList.contains('dropdown-open'));
+            panelsViewport.dispatchEvent(createTouchEvent('touchcancel', panelsViewport, 200, 100));
+
+            /* 5. Cross-tab StorageEvent cancels pending saveDebounceTimer & preserves local active tab (BUG-04) */
             tabPrice.click();
             var firstPriceInput = document.querySelector('#panelPrice .input-price');
             assert('firstPriceInput exists for debounce test', !!firstPriceInput);
@@ -633,7 +656,10 @@
             localStorage.setItem('price.v2.state', externalJson);
             window.dispatchEvent(new StorageEvent('storage', { key: 'price.v2.state', newValue: externalJson }));
 
-            assert('StorageEvent syncs tab to percent', panelPercent.classList.contains('active'));
+            assert('BUG-04: StorageEvent preserves local active tab (stays on price)',
+              panelPrice.classList.contains('active') && !panelPercent.classList.contains('active'));
+            assert('BUG-04: StorageEvent still syncs products (price=111)',
+              document.querySelector('#panelPrice .input-price').value === '111');
             assert('StorageEvent syncs theme to light', document.documentElement.getAttribute('data-theme') === 'light');
             assert('StorageEvent syncs fontScale to lg', document.documentElement.getAttribute('data-font-scale') === 'lg');
 

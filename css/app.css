@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Design System & Tokens: Calc+ v2.5.0
+   Design System & Tokens: Calc+ v2.7.1
    WCAG AA Compliant, Bento Glassmorphic, Zero-Horizontal-Scroll, Mobile-First
    ========================================================================== */
 
@@ -413,11 +413,6 @@ body {
   }
   .pwa-dismiss-btn {
     min-width: 32px;
-  }
-  #panelPrice .select-unit,
-  .select-unit {
-    width: 3.75rem;
-    padding: 0 0.25rem;
   }
 }
 
@@ -1060,19 +1055,6 @@ body {
   transition: all 0.2s ease;
 }
 
-@media (max-width: 460px) {
-  .price-tool-icon-btn .price-tool-label {
-    display: none;
-  }
-  .price-tool-icon-btn {
-    flex: 0 0 34px;
-    width: 34px;
-    min-width: 32px;
-    padding: 0;
-    font-size: 0.8125rem;
-  }
-}
-
 @media (max-width: 420px) {
   .price-toolbar {
     gap: 3px;
@@ -1083,7 +1065,16 @@ body {
     font-size: 0.65625rem;
     letter-spacing: -0.01em;
   }
+}
+
+@media (max-width: 460px) {
+  .price-tool-icon-btn .price-tool-label {
+    display: none;
+  }
   .price-tool-icon-btn {
+    flex: 0 0 34px;
+    width: 34px;
+    min-width: 32px;
     padding: 0;
     font-size: 0.8125rem;
   }
@@ -1137,16 +1128,6 @@ body {
   min-height: 2.375rem;
   height: auto;
   padding: 6px 10px;
-}
-
-#panelPrice .price-target-unit {
-  width: 4.25rem;
-  flex-shrink: 0;
-  min-height: 2.375rem;
-  height: auto;
-  padding: 6px 8px;
-  font-size: 0.875rem;
-  font-weight: 600;
 }
 
 .price-target-savings {
@@ -1317,21 +1298,6 @@ body {
 
 #panelPrice .input-with-addon.has-addon .app-input {
   padding-right: 1.75rem;
-}
-
-#panelPrice .select-unit,
-.select-unit {
-  min-height: 2.125rem;
-  height: auto;
-  padding: 4px 8px;
-  font-size: 0.875rem;
-  font-weight: 600;
-  line-height: 2rem;
-  width: 4.5rem;
-  flex-shrink: 0;
-  box-sizing: border-box;
-  display: inline-block;
-  vertical-align: middle;
 }
 
 .product-card.dropdown-open,

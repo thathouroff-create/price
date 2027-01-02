@@ -1,5 +1,5 @@
 /**
- * Percent Calculator UI Controller (Calc+ v2.6.0)
+ * Percent Calculator UI Controller (Calc+ v2.7.1)
  * Custom accessible ARIA combobox (#pctOpDropdown) synced with hidden #pctOpSelect,
  * VAT rate presets (22/20/10/7/5%), deposit compounding modes + monthly replenishment + schedule,
  * result-to-input1 chaining (#pctUseResultBtn), percent presets, sign toggle (±),
@@ -15,7 +15,6 @@
   var onStateChange = null;
   var debounceTimer = null;
   var historyTimer = null;
-  var localToastTimer = null;
   var lastResult = null;
   var rawMonthsInput = null;
   var lastFocusedInputId = 'pctInput1';
@@ -125,81 +124,25 @@
   function triggerHaptic(pattern) {
     if (root.AppUtils && typeof root.AppUtils.triggerHaptic === 'function') {
       root.AppUtils.triggerHaptic(pattern);
-      return;
-    }
-    if (root.App && typeof root.App.triggerHaptic === 'function') {
-      root.App.triggerHaptic(pattern);
-      return;
-    }
-    if (typeof navigator !== 'undefined' && navigator.vibrate) {
-      try { navigator.vibrate(pattern); } catch (e) {}
     }
   }
 
   function showToast(msg) {
     if (root.AppUtils && typeof root.AppUtils.showToast === 'function') {
       root.AppUtils.showToast(msg);
-      return;
     }
-    if (root.App && typeof root.App.showToast === 'function') {
-      root.App.showToast(msg);
-      return;
-    }
-    var toast = document.getElementById('globalToast');
-    if (!toast) return;
-    var toastText = toast.querySelector('.toast-text');
-    var actionEl = toast.querySelector('.toast-action-btn');
-    if (toastText) toastText.textContent = msg;
-    if (actionEl) actionEl.classList.add('is-hidden');
-    toast.classList.add('show');
-    clearTimeout(localToastTimer);
-    localToastTimer = setTimeout(function() {
-      toast.classList.remove('show');
-    }, 2500);
   }
 
   function copyTextWithFeedback(text, toastMsg) {
     if (root.AppUtils && typeof root.AppUtils.copyText === 'function') {
       root.AppUtils.copyText(text, toastMsg);
-      return;
-    }
-    if (typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(function() {
-        showToast(toastMsg);
-      }).catch(function() {
-        fallbackCopy(text, toastMsg);
-      });
-    } else {
-      fallbackCopy(text, toastMsg);
     }
   }
 
   function shareOrCopy(title, text, toastMsg) {
     if (root.AppUtils && typeof root.AppUtils.shareOrCopy === 'function') {
       root.AppUtils.shareOrCopy(title, text, toastMsg);
-      return;
     }
-    if (typeof navigator !== 'undefined' && navigator.share) {
-      navigator.share({ title: title, text: text }).catch(function(err) {
-        if (err && err.name === 'AbortError') return;
-        copyTextWithFeedback(text, toastMsg);
-      });
-    } else {
-      copyTextWithFeedback(text, toastMsg);
-    }
-  }
-
-  function fallbackCopy(text, toastMsg) {
-    var ta = document.createElement('textarea');
-    ta.value = text;
-    ta.className = 'sr-copy-buffer';
-    document.body.appendChild(ta);
-    ta.select();
-    try {
-      document.execCommand('copy');
-      showToast(toastMsg);
-    } catch (e) {}
-    document.body.removeChild(ta);
   }
 
   function notifyChange() {
@@ -1107,7 +1050,9 @@
     clearTimeout(debounceTimer);
     clearTimeout(historyTimer);
 
-    var formatted = window.CalcCore.formatNum(lastResult.rounded, stateRef.percent.round)
+    var prevOp = lastResult.op;
+    var prevRounded = lastResult.rounded;
+    var formatted = window.CalcCore.formatNum(prevRounded, stateRef.percent.round)
       .replace(/[\s\u00A0\u202F]/g, '');
 
     stateRef.percent.v1 = formatted;
@@ -1120,6 +1065,11 @@
     if (in2) in2.value = '';
 
     triggerHaptic(10);
+    if (prevOp === '12') {
+      showToast(prevRounded >= 0 ? 'Подставлена экономия: ' + formatted : 'Подставлена переплата: ' + formatted);
+    } else {
+      showToast('Результат перенесён в поле 1');
+    }
     notifyChange();
     UiPercent.calculate(true);
 

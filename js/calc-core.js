@@ -1,5 +1,5 @@
 /**
- * Pure Mathematical & Business Logic Engine for Price & Percent Calculator (Calc+ v2.6.0)
+ * Pure Mathematical & Business Logic Engine for Price & Percent Calculator (Calc+ v2.7.1)
  * Zero DOM, Zero Storage dependencies. Fully testable in any environment.
  */
 (function(root) {
@@ -1108,6 +1108,7 @@
     return result;
   };
 
+  CalcCore.parseSmartInput = parseSmartInput;
   root.CalcCore = CalcCore;
 
 })(typeof window !== 'undefined' ? window : this);

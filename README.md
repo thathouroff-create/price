@@ -5,7 +5,7 @@
 **Умный калькулятор выгодных цен и универсальный калькулятор процентов**  
 *Быстрое, строго безопасное и полностью автономное PWA без единой внешней зависимости.*
 
-[![Version](https://img.shields.io/badge/Version-v2.6.2-0ea5e9?style=flat-square)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-v2.7.1-0ea5e9?style=flat-square)](CHANGELOG.md)
 [![PWA Ready](https://img.shields.io/badge/PWA-Installable-2563eb?style=flat-square&logo=pwa&logoColor=white)](https://thathouroff-create.github.io/price/)
 [![Security](https://img.shields.io/badge/SAST-0%20Findings-15803d?style=flat-square)](#безопасность-и-приватность)
 [![Layout](https://img.shields.io/badge/Layout-Pixel--Perfect%20(320px%2B)-22c55e?style=flat-square)](#дизайн-и-доступность)
@@ -13,7 +13,7 @@
 [![Offline](https://img.shields.io/badge/Offline-100%25-6366f1?style=flat-square)](#безопасность-и-приватность)
 [![License](https://img.shields.io/badge/License-MIT-64748b?style=flat-square)](LICENSE)
 
-[**Открыть приложение →**](https://thathouroff-create.github.io/price/) · [Что нового в v2.6.2](#что-нового-в-v262) · [Возможности](#возможности) · [Установка](#установка-на-телефон-и-пк) · [Тесты](#тестирование-и-контроль-качества) · [Roadmap](ROADMAP.md)
+[**Открыть приложение →**](https://thathouroff-create.github.io/price/) · [Что нового в v2.7.1](#что-нового-в-v271) · [Возможности](#возможности) · [Установка](#установка-на-телефон-и-пк) · [Тесты](#тестирование-и-контроль-качества) · [Roadmap](ROADMAP.md)
 
 </div>
 
@@ -28,15 +28,13 @@
 
 ---
 
-## Что нового в v2.6.2
+## Что нового в v2.7.1
 
-- **Мгновенный свайп с любой точки экрана (v2.6.2):** живое следование за пальцем на GPU (`translate3d` + snap), работа поверх кнопок и полей ввода с подавлением случайного `click`, быстрый порог (`>= 32px` или флик `>= 20px`) и нулевая задержка при переключении вкладок (`scheduleSave()`).
-- **Компактная мобильная эргономика (v2.6.1):** 6 чипов пресетов процентов (`5%..50%`) в 1 строку на всех экранах от `320px`, полностью скрытый `#globalToast` без полосы над навигацией Android, и компактный режим карточек цен (результат встроен в `.card-top`), чтобы 2 товара помещались на экран `375×812` без прокрутки.
-
-- **Мультисписки и масштаб 100 г/мл:** панель `#priceListsBar` (до 5 корзин сравнения), переключатель `#priceScaleBtn` (`За 1 кг / За 100 г` и `За 1 л / За 100 мл`), расширенный расчёт целевой экономии против 2-го места и шаринг сравнения по компактной ссылке `#price?d=...` (`#priceShareLinkBtn`).
-- **Вклад Pro с пополнением и графиком:** точное помесячное моделирование (`CalcCore.calcDepositSchedule`), банковская ежегодная капитализация, ежемесячное пополнение (`#pctMonthlyAddInput`), сворачиваемый график по месяцам `#pctDepositSchedule` и кнопка цепочки `#pctUseResultBtn` (`↪ В поле 1`).
-- **Умный ввод и выражения (`CalcCore.evalSimpleExpr`):** безопасный парсер арифметических выражений (`+`, `-`, `*`, `/`, `×`, `÷`, `−` без `eval`) и поддержка вводных знаков `+`, `,5`/`.5`, `₽`/`%`.
-- **Размер шрифта, WCAG AA и PWA-живучесть:** кнопка `#fontScaleBtn` (`А` / `А+` / `А−`) в шапке с анти-FOUC, неблокирующий баннер обновления `#swUpdateBanner`, единый CTA установки, `sw.js` (`price-v2.6.2`, `updateViaCache: 'none'`), оптимизированные иконки (`apple-touch-icon-180.png`, `icon-maskable-512.png` ~13 КБ) и `<meta name="referrer" content="no-referrer">`.
+- **Аудит-фикс и оптимизация (v2.7.1):** единый парсер `CalcCore.parseSmartInput` в предупреждениях скидок/карт, корректный сброс `targetUnitKey` и открытых панелей при смене/удалении списка, явный тост при лимите 5 списков, локальная фиксация активной вкладки при cross-tab `storage`-синхронизации, закрытие `.unit-listbox` (`UiPrice.closeDropdowns()`) при свайпе и смене вкладки, точный тост для `Op 12` при цепочке результата, удаление мёртвого кода/CSS, кеширование DOM-ссылок свайпа и кнопки масштаба, а также `permissions` на уровне job в CI.
+- **Единые векторные SVG-иконки (v2.7.0):** библиотека `AppUtils.createIcon` (`stroke="currentColor"`, `createElementNS`, 0 `innerHTML`) заменила все эмодзи интерфейса в шапке, темах, тулбаре цен, бейдже «Выгодно», вердикте и кнопках процентов.
+- **Кастомный выбор единиц и автосинхронизация (v2.6.5–v2.6.6):** стильный ARIA Combobox `.unit-dropdown` (группы *Вес*, *Объём*, *Штуки*) с автопереключением категории по всему списку при смене типа измерения, видимость всех 5 единиц без скролла, скруглённый скроллбар через `clip-path`, ровные подписи полей и однострочный тулбар с иконочными кнопками на `<= 460px` + индикатор версии в футере (`v2.6.3–v2.6.4`).
+- **Мгновенный свайп и мобильная эргономика (v2.6.1–v2.6.2):** живое 60fps перетаскивание (`translate3d` + snap) из любой точки экрана, 6 пресетов процентов в 1 строку на `320px+`, скрытый без полосы `#globalToast` и компактные карточки цен (2 товара на одном экране `375×812`).
+- **Мультисписки, Вклад Pro и умный ввод (v2.6.0):** до 5 корзин `#priceListsBar`, масштаб `За 100 г/мл`, шаринг по ссылке `#price?d=`, помесячный график вклада с пополнением (`CalcCore.calcDepositSchedule`), безопасный парсер выражений `CalcCore.evalSimpleExpr`, кнопка `#fontScaleBtn` (`А`/`А+`/`А−`) и неблокирующий `#swUpdateBanner`.
 
 Полный список изменений — в [CHANGELOG.md](CHANGELOG.md).
 
@@ -99,15 +97,15 @@
 ```mermaid
 flowchart LR
     INIT["js/theme-init.js\n(анти-FOUC тема + шрифт)"] --> HTML["index.html\n(разметка + CSP)"]
-    HTML --> UTILS["js/utils.js\n(тосты, share, Base64)"]
+    HTML --> UTILS["js/utils.js\n(иконки SVG, тосты, Base64)"]
     UTILS --> CORE["js/calc-core.js\n(чистая математика, 0 DOM)"]
     HTML --> APP["js/app.js\n(вкладки, свайп, темы, SW, sync)"]
-    APP --> UP["js/ui-price.js\n(DOM сравнения цен + списки)"]
+    APP --> UP["js/ui-price.js\n(DOM цен + .unit-dropdown + списки)"]
     APP --> UQ["js/ui-percent.js\n(DOM процентов + Combobox)"]
     APP --> ST["js/storage.js\n(валидация price.v2.*)"]
     UP --> CORE
     UQ --> CORE
-    SW["sw.js\n(price-v2.6.2, App Shell)"] -. кэш .- HTML
+    SW["sw.js\n(price-v2.7.1, App Shell)"] -. кэш .- HTML
 ```
 
 - **Нулевые внешние зависимости:** нет CDN, шрифтов, библиотек или аналитики — только локальный Vanilla JS, CSS и SVG/PNG-иконки.
@@ -145,7 +143,7 @@ flowchart LR
 
 ### Запуск тестов напрямую в браузере (без npm и локального сервера)
 
-Любой тестовый файл из каталога `tests/` можно открыть напрямую в браузере (двойным кликом по файлу или перетаскиванием в окно Chrome/Edge/Firefox):
+Любой из 4 тестовых файлов (`1155+` проверок) из каталога `tests/` можно открыть напрямую в браузере (двойным кликом по файлу или перетаскиванием в окно Chrome/Edge/Firefox):
 
 1. Откройте [tests/calc-core.test.html](tests/calc-core.test.html) — на странице появится строка вида `TOTAL=... PASS=... FAIL=0`.
 2. Откройте [tests/percent-dropdown.test.html](tests/percent-dropdown.test.html) — проверка ARIA Combobox, НДС, Вклад Pro, мультисписков и UI сравнения цен.
@@ -170,12 +168,12 @@ price/
 │   └── app.css                 # Дизайн-система, темы, rem + --font-scale, Combobox
 ├── js/
 │   ├── theme-init.js           # Синхронная анти-FOUC инициализация темы и шрифта в <head>
-│   ├── utils.js                # Общие утилиты (виброотклик, тосты, буфер, Base64-ссылки)
+│   ├── utils.js                # Утилиты (AppUtils.createIcon SVG, тосты, буфер, Base64)
 │   ├── calc-core.js            # Чистое математическое ядро (без DOM и storage)
 │   ├── storage.js              # Валидируемый менеджер localStorage + мультисписки v2
-│   ├── ui-price.js             # Контроллер сравнения цен
+│   ├── ui-price.js             # Контроллер сравнения цен + .unit-dropdown
 │   ├── ui-percent.js           # Контроллер калькулятора процентов + ARIA Combobox
-│   └── app.js                  # Темы, масштаб шрифта, вкладки, свайп, тосты, sync и SW
+│   └── app.js                  # Темы, масштаб шрифта, вкладки, 60fps свайп, тосты, sync и SW
 ├── icons/
 │   ├── icon.svg                # Векторная иконка
 │   ├── icon-maskable.svg       # Векторная maskable-иконка
@@ -192,8 +190,8 @@ price/
 ├── .nojekyll                   # Отключение Jekyll на GitHub Pages
 ├── index.html                  # Разметка приложения и строгий CSP
 ├── manifest.json               # PWA-манифест (id, scope, icons, shortcuts)
-├── sw.js                       # Service Worker (price-v2.6.2)
-├── VERSION                     # Текущая версия (2.6.2)
+├── sw.js                       # Service Worker (price-v2.7.1)
+├── VERSION                     # Текущая версия (2.7.1)
 ├── CHANGELOG.md                # Подробная история изменений
 ├── ROADMAP.md                  # Статус релизов и план развития
 ├── LICENSE                     # Лицензия MIT

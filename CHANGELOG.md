@@ -3,6 +3,14 @@
 Все заметные изменения проекта документируются в этом файле.
 Формат соответствует [Keep a Changelog](https://keepachangelog.com/ru/1.0.0/).
 
+## [2.7.1] — 2027-01-02
+
+### 🐛 Исправления и очистка (Fixed & Changed)
+- **Согласованность предупреждений и списков (`BUG-01..03`):** экспортирован `CalcCore.parseSmartInput` и подключён в `updatePromoWarning()` для корректного разбора выражений вроде `"150%"` и `"-5%"`; `switchActiveList()` и `removeList()` сбрасывают `targetUnitKey` (и очищают `openPackIds`/`openPromoIds` удаляемого списка); `importSharedPricePayload()` явно уведомляет при заполнении всех 5 слотов списков.
+- **Синхронизация вкладок, цепочка результата и выпадающие списки (`BUG-04..06`):** `handleStorageSync()` больше не перебивает локальную активную вкладку при изменениях в другой вкладке; кнопка `#pctUseResultBtn` в режиме `Op 12` уточняет тост («Подставлена экономия/переплата»); добавлен метод `UiPrice.closeDropdowns()`, закрывающий `.unit-listbox` при переключении вкладки и начале горизонтального свайпа.
+- **Очистка кода, CSS и микрооптимизации (`CLN-01..04`, `PERF-01`):** удалены неиспользуемые `handshake`/`close` из `ICON_DEFS`, дублирующиеся inline-fallback хелперы (`js/app.js`, `js/ui-price.js`, `js/ui-percent.js`), мёртвые правила `.select-unit` / `.price-target-unit` и дубль `.price-tool-icon-btn` в `css/app.css`; добавлено кеширование `lastScaleBtnKey` в `updateScaleButton()` и DOM-ссылок `#panelsViewport`/`#panelsTrack` в `setupSwipe()`; синхронизированы заголовки всех JS/CSS-файлов до `v2.7.1`.
+- **CI и документация (`SEC-01`, `DOC-01..02`):** `permissions: contents: write` перенесены с уровня workflow на job `build-and-deploy` в `.github/workflows/deploy.yml`; обновлены `README.md`, `ROADMAP.md` и архитектурная карточка `price-calc-architecture/SKILL.md`.
+
 ## [2.7.0] — 2027-01-02
 
 ### 🎨 Единые векторные иконки интерфейса (Changed)

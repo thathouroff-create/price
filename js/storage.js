@@ -1,5 +1,5 @@
 /**
- * Storage & State Manager for Price & Percent Calculator (Calc+ v2.6.0)
+ * Storage & State Manager for Price & Percent Calculator (Calc+ v2.7.1)
  * Enforces namespacing, schema validation, multi-list support, legacy v1 migration, and quota protection.
  */
 (function(root) {
